@@ -71,13 +71,25 @@ const data = {
         { title: "Sistem Pakar (ES)", path: "/internal/es", icon: <ClipboardListIcon /> },
       ],
     },
+    {
+      label: "Executive (EIS)",
+      items: [
+        { title: "Executive Overview", path: "/internal/eis", icon: <LayoutDashboardIcon /> },
+        { title: "Balanced Scorecard", path: "/internal/eis/scorecard", icon: <ChartNoAxesCombinedIcon /> },
+        { title: "Drill-Down & RFM", path: "/internal/eis/analytics", icon: <BarChart3Icon /> },
+        { title: "Exceptions", path: "/internal/eis/exceptions", icon: <BellIcon /> },
+        { title: "Forecast & What-If", path: "/internal/eis/planning", icon: <NotebookTabsIcon /> },
+        { title: "Decisions & Briefings", path: "/internal/eis/decisions", icon: <FileTextIcon /> },
+      ],
+    },
   ],
 }
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { profile } = useAuth()
   const canManageKnowledge = profile?.role === "admin" || profile?.role === "manager"
+  const canViewEis = profile?.role === "admin" || profile?.role === "manager"
   const canViewDss = profile?.role === "admin" || profile?.role === "manager" || profile?.role === "staf_gudang"
-  const visibleGroups = data.navGroups.map((group) => ({ ...group, items: group.items.filter((item) => (item.path !== "/internal/masterdata/knowledge" || canManageKnowledge) && (item.path !== "/internal/dss" || canViewDss)) })).filter((group) => group.items.length > 0)
+  const visibleGroups = data.navGroups.map((group) => ({ ...group, items: group.items.filter((item) => (item.path !== "/internal/masterdata/knowledge" || canManageKnowledge) && (item.path !== "/internal/dss" || canViewDss) && (!item.path.startsWith("/internal/eis") || canViewEis)) })).filter((group) => group.items.length > 0)
   const user = {
     name: profile?.name ?? "User internal",
     email: profile?.email ?? "",

@@ -79,6 +79,12 @@ ROLE_CAPABILITIES: dict[str, set[str]] = {
         "es.consult",
         "es.rules.manage",
         "es.decide",
+        "eis.view",
+        "eis.etl.run",
+        "eis.kpi.manage",
+        "eis.exception.manage",
+        "eis.decision.manage",
+        "eis.scenario.manage",
     },
     "staf_gudang": {
         "internal.access",

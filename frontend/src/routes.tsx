@@ -40,6 +40,12 @@ import EsOverviewPage from './app/internal/es/EsOverviewPage'
 import EsDomainPage from './app/internal/es/EsDomainPage'
 import EsRulesPage from './app/internal/es/EsRulesPage'
 import ExpertAdvisorPage from './app/customer/ExpertAdvisorPage'
+import EisOverviewPage from './app/internal/eis/EisOverviewPage'
+import EisScorecardPage from './app/internal/eis/EisScorecardPage'
+import EisAnalyticsPage from './app/internal/eis/EisAnalyticsPage'
+import EisExceptionsPage from './app/internal/eis/EisExceptionsPage'
+import EisPlanningPage from './app/internal/eis/EisPlanningPage'
+import EisDecisionsPage from './app/internal/eis/EisDecisionsPage'
 
 export default function AppRoutes() {
     return (
@@ -88,6 +94,12 @@ export default function AppRoutes() {
                  <Route path='es' element={<EsOverviewPage />} />
                  <Route path='es/:domainCode' element={<EsDomainPage />} />
                  <Route path='es/:domainCode/rules' element={<EsRulesPage />} />
+                 <Route path='eis' element={<EisOverviewPage />} />
+                 <Route path='eis/scorecard' element={<EisScorecardPage />} />
+                 <Route path='eis/analytics' element={<EisAnalyticsPage />} />
+                 <Route path='eis/exceptions' element={<EisExceptionsPage />} />
+                 <Route path='eis/planning' element={<EisPlanningPage />} />
+                 <Route path='eis/decisions' element={<EisDecisionsPage />} />
             </Route>
 
             <Route path='/internal/login' element={<InternalLoginPage />}>

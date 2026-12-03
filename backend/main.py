@@ -113,11 +113,13 @@ from mis_kpi import KpiTargetCreate, KpiTargetUpdate, create_target, get_perform
 from mis_reports import inventory_report, profitability_report, sales_report, to_csv
 from dss.routes import router as dss_router
 from es.routes import router as es_router
+from eis.routes import router as eis_router
 import httpx
 
 app = FastAPI(title="Test2 API")
 app.include_router(dss_router)
 app.include_router(es_router)
+app.include_router(eis_router)
 
 app.add_middleware(
     CORSMiddleware,
