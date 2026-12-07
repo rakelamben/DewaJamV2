@@ -20,6 +20,8 @@ type AuthContextValue = {
   loading: boolean
   error: string | null
   errorStatus: number | null
+  can: (capability: string) => boolean
+  canAny: (capabilities: string[]) => boolean
   signOut: () => Promise<void>
   clearLocalSession: () => Promise<void>
 }
@@ -168,6 +170,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await getSupabaseClient().auth.signOut({ scope: "local" })
   }, [])
 
+  const can = useCallback(
+    (capability: string) => {
+      if (!profile) return false
+      const caps = profile.capabilities ?? []
+      return caps.includes("*") || caps.includes(capability)
+    },
+    [profile]
+  )
+
+  const canAny = useCallback(
+    (capabilities: string[]) => capabilities.some((capability) => can(capability)),
+    [can]
+  )
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -175,10 +191,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       errorStatus,
+      can,
+      canAny,
       signOut,
       clearLocalSession,
     }),
-    [session, profile, loading, error, errorStatus, signOut, clearLocalSession]
+    [session, profile, loading, error, errorStatus, can, canAny, signOut, clearLocalSession]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

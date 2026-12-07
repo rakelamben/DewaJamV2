@@ -5,7 +5,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from config import SUPABASE_DB_SCHEMA, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.config import SCHEMA_CORE, SCHEMA_TPS, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.db import db_headers
 
 customer_bearer = HTTPBearer(auto_error=False)
 
@@ -37,7 +38,7 @@ async def get_customer_profile(
         auth_user = auth_response.json()
         profiles = await client.get(
             f"{SUPABASE_URL}/rest/v1/user_profiles",
-            headers=_db_headers(),
+            headers=_db_headers(schema=SCHEMA_CORE),
             params={"auth_user_id": f"eq.{auth_user.get('id')}", "entity_type": "eq.customer", "select": "entity_id"},
         )
         if profiles.status_code >= 400 or not profiles.json():
@@ -45,7 +46,7 @@ async def get_customer_profile(
         customer_id = profiles.json()[0]["entity_id"]
         customers = await client.get(
             f"{SUPABASE_URL}/rest/v1/customers",
-            headers=_db_headers(),
+            headers=_db_headers(schema=SCHEMA_TPS),
             params={"customer_id": f"eq.{customer_id}", "select": "customer_id,nama,no_hp"},
         )
         if customers.status_code >= 400 or not customers.json():
@@ -61,17 +62,8 @@ async def get_customer_profile(
         }
 
 
-def _db_headers(prefer: str | None = None) -> dict[str, str]:
-    headers = {
-        "apikey": SUPABASE_SECRET_KEY,
-        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
-        "Accept-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Type": "application/json",
-    }
-    if prefer:
-        headers["Prefer"] = prefer
-    return headers
+def _db_headers(prefer: str | None = None, schema: str = SCHEMA_TPS) -> dict[str, str]:
+    return db_headers(schema=schema, prefer=prefer)
 
 
 async def register_customer(
@@ -115,7 +107,7 @@ async def register_customer(
         profile = {"auth_user_id": auth_user_id, "entity_type": "customer", "entity_id": customer_id}
         response = await client.post(
             f"{SUPABASE_URL}/rest/v1/user_profiles",
-            headers=_db_headers("return=minimal"),
+            headers=_db_headers("return=minimal", schema=SCHEMA_CORE),
             json=profile,
         )
         if response.status_code >= 400:

@@ -104,6 +104,6 @@ async def create_movement(payload: StockMovementInput, current_user: InternalUse
                 severity="warning",
                 reference_table="products",
                 reference_id=payload.product_id,
-                target_roles=["staf_gudang", "gudang", "manager", "admin"],
+                target_roles=["staf_gudang", "manager", "admin"],
             )
         return result

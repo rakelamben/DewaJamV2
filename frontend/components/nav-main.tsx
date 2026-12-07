@@ -9,6 +9,20 @@ import {
 import { NavLink, useLocation } from "react-router";
 
 
+const EXACT_ONLY_PATHS = new Set([
+  "/internal",
+  "/internal/tps/pos",
+  "/internal/kms",
+  "/internal/eis",
+])
+
+function isItemActive(pathname: string, itemPath: string) {
+  if (EXACT_ONLY_PATHS.has(itemPath)) {
+    return pathname === itemPath
+  }
+  return pathname === itemPath || pathname.startsWith(`${itemPath}/`)
+}
+
 export function NavMain({
   groups,
 }: {
@@ -36,16 +50,12 @@ export function NavMain({
                 {group.items.map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
-                      isActive={
-                        item.path === "/internal"
-                          ? pathname === item.path
-                          : pathname === item.path || pathname.startsWith(`${item.path}/`)
-                      }
+                      isActive={isItemActive(pathname, item.path)}
                       tooltip={item.title}
                       render={
                         <NavLink
                           to={item.path}
-                          end={item.path === "/internal"}
+                          end={EXACT_ONLY_PATHS.has(item.path)}
                         />
                       }
                     >
@@ -62,16 +72,12 @@ export function NavMain({
             {group.items.map((item) => (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton
-                  isActive={
-                    item.path === "/internal"
-                      ? pathname === item.path
-                      : pathname === item.path || pathname.startsWith(`${item.path}/`)
-                  }
+                  isActive={isItemActive(pathname, item.path)}
                   tooltip={item.title}
                   render={
                     <NavLink
                       to={item.path}
-                      end={item.path === "/internal"}
+                      end={EXACT_ONLY_PATHS.has(item.path)}
                     />
                   }
                 >

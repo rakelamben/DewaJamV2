@@ -12,6 +12,7 @@ import {
   updateEisWhatIfStatus,
 } from "../../../../lib/eis-api"
 import type { EisForecastItem, EisWhatIfScenario } from "../../../../lib/eis-types"
+import { formatForecastMethodLabel, formatStatusLabel } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
@@ -20,7 +21,8 @@ const today = new Date()
 const defaultFrom = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000)
 
 export default function EisPlanningPage() {
-  const { session } = useAuth()
+  const { session, can } = useAuth()
+  const canManageScenarios = can("eis.scenario.manage")
   const [tab, setTab] = useState<"forecast" | "whatif">("forecast")
   const [forecasts, setForecasts] = useState<EisForecastItem[]>([])
   const [scenarios, setScenarios] = useState<EisWhatIfScenario[]>([])
@@ -195,6 +197,7 @@ export default function EisPlanningPage() {
         </Card>
       ) : tab === "forecast" ? (
         <div className="grid gap-6 lg:grid-cols-3">
+          {canManageScenarios && (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Hitung Forecast Baru</CardTitle>
@@ -299,8 +302,9 @@ export default function EisPlanningPage() {
               </form>
             </CardContent>
           </Card>
+          )}
 
-          <Card className="lg:col-span-2">
+          <Card className={canManageScenarios ? "lg:col-span-2" : "lg:col-span-3"}>
             <CardHeader>
               <CardTitle className="text-base">Hasil Proyeksi Forecast Tersimpan</CardTitle>
             </CardHeader>
@@ -331,7 +335,7 @@ export default function EisPlanningPage() {
                             {fc.periode_mulai} s.d. {fc.periode_selesai}
                           </td>
                           <td className="p-2">
-                            <Badge variant="outline">{fc.method}</Badge>
+                            <Badge variant="outline">{formatForecastMethodLabel(fc.method)}</Badge>
                           </td>
                           <td className="p-2 text-right font-mono text-muted-foreground">
                             {isMoney ? money(fc.lower_bound) : Math.round(fc.lower_bound ?? 0)}
@@ -353,6 +357,7 @@ export default function EisPlanningPage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
+          {canManageScenarios && (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Buat Skenario What-If Baru</CardTitle>
@@ -443,8 +448,12 @@ export default function EisPlanningPage() {
               </form>
             </CardContent>
           </Card>
+          )}
 
-          <section className="grid content-start gap-4 lg:col-span-2" aria-label="Daftar skenario What-If">
+          <section
+            className={canManageScenarios ? "grid content-start gap-4 lg:col-span-2" : "grid content-start gap-4 lg:col-span-3"}
+            aria-label="Daftar skenario What-If"
+          >
             {scenarios.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -459,7 +468,7 @@ export default function EisPlanningPage() {
                     <CardHeader className="pb-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-xs text-muted-foreground">{sc.kode}</span>
-                        <Badge variant={sc.status === "approved" ? "default" : "outline"}>{sc.status}</Badge>
+                        <Badge variant={sc.status === "approved" ? "default" : "outline"}>{formatStatusLabel(sc.status)}</Badge>
                       </div>
                       <CardTitle className="text-base">{sc.nama}</CardTitle>
                       <p className="text-xs text-muted-foreground">
@@ -491,27 +500,29 @@ export default function EisPlanningPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {sc.status !== "approved" && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => void handleWhatIfStatus(sc.scenario_id, "approved")}
-                          >
-                            Setujui Skenario
-                          </Button>
-                        )}
-                        {sc.status !== "archived" && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => void handleWhatIfStatus(sc.scenario_id, "archived")}
-                          >
-                            Arsipkan
-                          </Button>
-                        )}
-                      </div>
+                      {canManageScenarios && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {sc.status !== "approved" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleWhatIfStatus(sc.scenario_id, "approved")}
+                            >
+                              Setujui Skenario
+                            </Button>
+                          )}
+                          {sc.status !== "archived" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void handleWhatIfStatus(sc.scenario_id, "archived")}
+                            >
+                              Arsipkan
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 )

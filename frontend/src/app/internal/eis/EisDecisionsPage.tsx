@@ -14,6 +14,7 @@ import {
   updateEisDecision,
 } from "../../../../lib/eis-api"
 import type { EisBriefing, EisDecisionLog } from "../../../../lib/eis-types"
+import { formatPriorityLabel, formatStatusLabel, formatTitleCase } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
@@ -21,7 +22,8 @@ const today = new Date()
 const startMonth = new Date(today.getFullYear(), today.getMonth(), 1)
 
 export default function EisDecisionsPage() {
-  const { session } = useAuth()
+  const { session, can } = useAuth()
+  const canManageDecisions = can("eis.decision.manage")
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<"decisions" | "briefings">("decisions")
   const [decisions, setDecisions] = useState<EisDecisionLog[]>([])
@@ -211,6 +213,7 @@ export default function EisDecisionsPage() {
         </Card>
       ) : tab === "decisions" ? (
         <div className="grid gap-6 lg:grid-cols-3">
+          {canManageDecisions && (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Catat Keputusan Eksekutif Baru</CardTitle>
@@ -295,8 +298,12 @@ export default function EisDecisionsPage() {
               </form>
             </CardContent>
           </Card>
+          )}
 
-          <section className="grid content-start gap-3 lg:col-span-2" aria-label="Daftar decision log">
+          <section
+            className={canManageDecisions ? "grid content-start gap-3 lg:col-span-2" : "grid content-start gap-3 lg:col-span-3"}
+            aria-label="Daftar decision log"
+          >
             {decisions.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -311,10 +318,10 @@ export default function EisDecisionsPage() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge variant={dec.prioritas === "critical" ? "destructive" : "secondary"}>
-                            {dec.prioritas}
+                            {formatPriorityLabel(dec.prioritas)}
                           </Badge>
                           <Badge variant={dec.status === "completed" ? "default" : "outline"}>
-                            {dec.status}
+                            {formatStatusLabel(dec.status)}
                           </Badge>
                           <span className="font-mono text-xs text-muted-foreground">
                             {dec.tanggal_keputusan}
@@ -335,37 +342,39 @@ export default function EisDecisionsPage() {
                     {dec.tindak_lanjut && (
                       <p className="text-xs text-muted-foreground">Tindak Lanjut: {dec.tindak_lanjut}</p>
                     )}
-                    <div className="flex flex-wrap justify-end gap-2 border-t pt-2.5">
-                      {dec.status === "open" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void handleDecisionStatus(dec.decision_id, "in_progress")}
-                        >
-                          Mulai Kerjakan
-                        </Button>
-                      )}
-                      {dec.status !== "completed" && dec.status !== "cancelled" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => void handleDecisionStatus(dec.decision_id, "completed")}
-                        >
-                          Tandai Selesai
-                        </Button>
-                      )}
-                      {dec.status !== "cancelled" && dec.status !== "completed" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void handleDecisionStatus(dec.decision_id, "cancelled")}
-                        >
-                          Batalkan
-                        </Button>
-                      )}
-                    </div>
+                    {canManageDecisions && (
+                      <div className="flex flex-wrap justify-end gap-2 border-t pt-2.5">
+                        {dec.status === "open" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleDecisionStatus(dec.decision_id, "in_progress")}
+                          >
+                            Mulai Kerjakan
+                          </Button>
+                        )}
+                        {dec.status !== "completed" && dec.status !== "cancelled" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => void handleDecisionStatus(dec.decision_id, "completed")}
+                          >
+                            Tandai Selesai
+                          </Button>
+                        )}
+                        {dec.status !== "cancelled" && dec.status !== "completed" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void handleDecisionStatus(dec.decision_id, "cancelled")}
+                          >
+                            Batalkan
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))
@@ -374,6 +383,7 @@ export default function EisDecisionsPage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
+          {canManageDecisions && (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Susun Executive Briefing Otomatis</CardTitle>
@@ -431,8 +441,12 @@ export default function EisDecisionsPage() {
               </form>
             </CardContent>
           </Card>
+          )}
 
-          <section className="grid content-start gap-4 lg:col-span-2" aria-label="Daftar executive briefings">
+          <section
+            className={canManageDecisions ? "grid content-start gap-4 lg:col-span-2" : "grid content-start gap-4 lg:col-span-3"}
+            aria-label="Daftar executive briefings"
+          >
             {briefings.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -444,10 +458,10 @@ export default function EisDecisionsPage() {
                 <Card key={br.briefing_id}>
                   <CardHeader className="pb-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {br.tipe_periode.toUpperCase()} | {br.periode_mulai} s.d. {br.periode_selesai}
+                      <span className="text-xs text-muted-foreground">
+                        {formatTitleCase(br.tipe_periode)} | {br.periode_mulai} s.d. {br.periode_selesai}
                       </span>
-                      <Badge variant={br.status === "published" ? "default" : "outline"}>{br.status}</Badge>
+                      <Badge variant={br.status === "published" ? "default" : "outline"}>{formatStatusLabel(br.status)}</Badge>
                     </div>
                     <CardTitle className="text-base">{br.judul}</CardTitle>
                   </CardHeader>
@@ -483,7 +497,7 @@ export default function EisDecisionsPage() {
                       <Button type="button" size="sm" variant="outline" onClick={() => window.print()}>
                         Cetak / Simpan PDF
                       </Button>
-                      {br.status !== "published" && (
+                      {canManageDecisions && br.status !== "published" && (
                         <Button
                           type="button"
                           size="sm"
@@ -492,7 +506,7 @@ export default function EisDecisionsPage() {
                           Publikasikan
                         </Button>
                       )}
-                      {br.status !== "archived" && (
+                      {canManageDecisions && br.status !== "archived" && (
                         <Button
                           type="button"
                           size="sm"

@@ -296,7 +296,7 @@ STAFF_POS_CROSSSELL = DomainDefinition(
     code="STAFF_POS_CROSSSELL",
     name="POS Smart Cross-Sell & Bundle Advisor",
     description="Asisten pakar kasir untuk merekomendasikan Strap & Aksesoris yang kompatibel secara teknis dengan jam tangan yang dibeli pelanggan.",
-    target_role="kasir",
+    target_role="staf_operasional",
     entity_type="product",
     facts=[
         FactSpec("P_MAIN_CATEGORY", "Kategori Produk Utama", "text", "db_derived", order=1, is_required=False),
@@ -420,7 +420,7 @@ WAREHOUSE_QC_INBOUND = DomainDefinition(
     code="WAREHOUSE_QC_INBOUND",
     name="Inspeksi Kualitas Penerimaan PO (Inbound QC)",
     description="Sistem pakar staf gudang untuk mengevaluasi barang datang dari Purchase Order (PO) supplier dan memutuskan penerimaan, retur, atau karantina batch.",
-    target_role="gudang",
+    target_role="staf_gudang",
     entity_type="purchase",
     facts=[
         FactSpec("W_PO_DEFECT_PCT", "Persentase Unit Rusak pada PO (%)", "number", "db_derived", order=1, is_required=False),
@@ -582,7 +582,7 @@ WAREHOUSE_STOCK_ANOMALY = DomainDefinition(
     code="WAREHOUSE_STOCK_ANOMALY",
     name="Diagnosa Selisih Stok & Klasifikasi Mutasi",
     description="Memandu staf gudang menentukan jenis pengajuan Workflow mutasi stok (damaged, adjustment, return_in, return_out) beserta syarat dokumen buktinya.",
-    target_role="gudang",
+    target_role="staf_gudang",
     entity_type="product",
     facts=[
         FactSpec("W_SYS_STOCK", "Stok Sistem Saat Ini (Unit)", "number", "db_derived", order=1, is_required=False),

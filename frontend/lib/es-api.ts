@@ -145,7 +145,7 @@ export function getCustomerWatchAdvisorSchema(token?: string | null) {
   return request<{
     domain: EsDomainSummary
     questions: EsFactDefinition[]
-  }>(token ?? null, "/api/customer/es/advisor")
+  }>(token ?? null, "/api/store/advisor")
 }
 
 export function runCustomerWatchAdvisor(
@@ -156,7 +156,7 @@ export function runCustomerWatchAdvisor(
     persist?: boolean
   }
 ) {
-  return request<EsConsultationOutput>(token, "/api/customer/es/advisor", {
+  return request<EsConsultationOutput>(token, "/api/store/advisor", {
     method: "POST",
     body: JSON.stringify(payload),
   })

@@ -1,0 +1,48 @@
+# Environment variables (keep example templates)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sw?
+*.swo
+
+# Logs & Temp
+logs/
+*.log
+*.tmp
+.cache/
+
+# Python / Backend
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node / Frontend / Vite
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+*.local
+coverage/
+
+# Local AI Agent Tooling
+.agents/
+.gemini/
+skills-lock.json

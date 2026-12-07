@@ -9,7 +9,7 @@ import { toast } from "sonner"
 type KpiDefinition = { kpi_id: string; kode_kpi: string; nama_kpi: string; satuan: string }
 
 export default function KpiManagementPage() {
-  const { session, profile } = useAuth()
+  const { session, can } = useAuth()
   const [kpis, setKpis] = useState<KpiDefinition[]>([])
   const [targets, setTargets] = useState<KpiTarget[]>([])
   const [kpiId, setKpiId] = useState("")
@@ -18,7 +18,7 @@ export default function KpiManagementPage() {
   const [target, setTarget] = useState("")
   const [warning, setWarning] = useState("")
   const [loading, setLoading] = useState(false)
-  const canManage = profile?.role === "admin" || profile?.role === "manager"
+  const canManage = can("mis.kpi.manage")
   const load = useCallback(async () => { if (!session) return; try { const [kpiResponse, targetResponse] = await Promise.all([getKpis(session.access_token), getKpiTargets(session.access_token)]); setKpis(kpiResponse.items as KpiDefinition[]); setTargets(targetResponse.items); if (!kpiId && kpiResponse.items[0]) setKpiId(String(kpiResponse.items[0].kpi_id)) } catch (error) { toast.error(error instanceof Error ? error.message : "Data KPI gagal dimuat.") } }, [session, kpiId])
   useEffect(() => { void load() }, [load])
   async function submit() { if (!session || !kpiId) return; setLoading(true); try { await createKpiTarget(session.access_token, { kpi_id: kpiId, personnel_id: null, periode_tipe: "monthly", periode_mulai: dateFrom, periode_selesai: dateTo, nilai_target: Number(target), nilai_peringatan: warning ? Number(warning) : null, catatan: null }); toast.success("Target KPI berhasil dibuat."); setTarget(""); setWarning(""); await load() } catch (error) { toast.error(error instanceof Error ? error.message : "Target KPI gagal dibuat.") } finally { setLoading(false) } }

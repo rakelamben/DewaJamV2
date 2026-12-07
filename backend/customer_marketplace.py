@@ -261,7 +261,7 @@ async def create_marketplace_transaction(
             severity="info",
             reference_table="transactions",
             reference_id=transaction_id,
-            target_roles=["staf_operasional", "kasir", "manager", "admin"],
+            target_roles=["staf_operasional", "manager", "admin"],
         )
         await create_internal_notification(
             "payment_pending",
@@ -270,7 +270,7 @@ async def create_marketplace_transaction(
             severity="warning",
             reference_table="payments",
             reference_id=transaction_id,
-            target_roles=["staf_operasional", "kasir", "manager"],
+            target_roles=["staf_operasional", "manager"],
         )
         return result
 
@@ -318,7 +318,7 @@ async def confirm_marketplace_payment(transaction_id: str, credentials: HTTPAuth
             severity="success",
             reference_table="transactions",
             reference_id=transaction_id,
-            target_roles=["staf_operasional", "kasir", "staf_gudang", "gudang", "manager"],
+            target_roles=["staf_operasional", "staf_gudang", "manager"],
         )
         await create_internal_notification(
             "marketplace_order_processing",
@@ -327,7 +327,7 @@ async def confirm_marketplace_payment(transaction_id: str, credentials: HTTPAuth
             severity="info",
             reference_table="transactions",
             reference_id=transaction_id,
-            target_roles=["staf_gudang", "gudang", "staf_operasional", "kasir"],
+            target_roles=["staf_gudang", "staf_operasional"],
         )
         return await get_customer_order(transaction_id, credentials)
 

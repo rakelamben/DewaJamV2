@@ -25,12 +25,12 @@ const entityLabels: Record<string, string> = {
 }
 
 export default function EsOverviewPage() {
-  const { session, profile } = useAuth()
+  const { session, can } = useAuth()
   const [domains, setDomains] = useState<EsDomainSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const canManageRules = profile?.role === "admin" || profile?.role === "manager"
+  const canManageRules = can("es.rules.manage")
 
   async function loadDomains() {
     if (!session) {

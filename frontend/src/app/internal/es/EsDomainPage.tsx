@@ -19,6 +19,7 @@ import type {
   EsDomainContext,
   EsFactDefinition,
 } from "../../../../lib/es-types"
+import { formatColumnLabel, formatEnumValue } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 const currency = new Intl.NumberFormat("id-ID", {
@@ -45,7 +46,7 @@ function formatFactValue(val: unknown): string {
 export default function EsDomainPage() {
   const { domainCode } = useParams()
   const code = (domainCode?.toUpperCase() ?? "") as EsDomainCode
-  const { session, profile } = useAuth()
+  const { session, can } = useAuth()
 
   const [context, setContext] = useState<EsDomainContext | null>(null)
   const [loading, setLoading] = useState(true)
@@ -61,7 +62,7 @@ export default function EsDomainPage() {
   const [history, setHistory] = useState<Array<Record<string, unknown>>>([])
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({})
 
-  const canManageRules = profile?.role === "admin" || profile?.role === "manager"
+  const canManageRules = can("es.rules.manage")
 
   async function loadAll() {
     if (!session || !code) {
@@ -515,8 +516,8 @@ export default function EsDomainPage() {
                         <dl className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
                           {Object.entries(consultation.db_facts).map(([k, v]) => (
                             <div key={k} className="rounded border bg-background p-2">
-                              <dt className="font-mono text-[11px] text-muted-foreground">{k}</dt>
-                              <dd className="mt-0.5 font-medium">{formatFactValue(v)}</dd>
+                              <dt className="text-[11px] text-muted-foreground">{formatColumnLabel(k)}</dt>
+                              <dd className="mt-0.5 font-medium">{typeof v === "string" ? formatEnumValue(v) : formatFactValue(v)}</dd>
                             </div>
                           ))}
                         </dl>
@@ -531,9 +532,9 @@ export default function EsDomainPage() {
                         <dl className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                           {Object.entries(consultation.inferred_facts).map(([k, item]) => (
                             <div key={k} className="rounded border bg-background p-2.5">
-                              <dt className="font-mono text-[11px] text-muted-foreground">{k}</dt>
+                              <dt className="text-[11px] text-muted-foreground">{formatColumnLabel(k)}</dt>
                               <dd className="mt-0.5 font-semibold">
-                                {formatFactValue(item.value)}{" "}
+                                {typeof item.value === "string" ? formatEnumValue(item.value) : formatFactValue(item.value)}{" "}
                                 <span className="font-mono text-xs font-normal text-muted-foreground">
                                   (CF {(item.cf * 100).toFixed(1)}%)
                                 </span>
@@ -602,11 +603,15 @@ export default function EsDomainPage() {
                                 <dl className="mt-2 grid gap-2 sm:grid-cols-2">
                                   {Object.entries(res.recommendation).map(([rk, rv]) => (
                                     <div key={rk}>
-                                      <dt className="font-mono text-xs text-muted-foreground">
-                                        {rk}
+                                      <dt className="text-xs text-muted-foreground">
+                                        {formatColumnLabel(rk)}
                                       </dt>
                                       <dd className="font-medium">
-                                        {Array.isArray(rv) ? rv.join(", ") : formatFactValue(rv)}
+                                        {Array.isArray(rv)
+                                          ? rv.map((entry) => (typeof entry === "string" ? formatEnumValue(entry) : String(entry))).join(", ")
+                                          : typeof rv === "string"
+                                            ? formatEnumValue(rv)
+                                            : formatFactValue(rv)}
                                       </dd>
                                     </div>
                                   ))}

@@ -8,7 +8,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, HttpUrl
 
-from auth import InternalUser
+from core.auth import InternalUser, has_capability
 from config import SUPABASE_DB_SCHEMA, SUPABASE_SECRET_KEY, SUPABASE_URL
 from oas import _request, create_internal_notification, record_activity
 
@@ -297,7 +297,7 @@ async def list_knowledge(knowledge_type: str, user: InternalUser, *, category_id
         params["status"] = "eq.published" if published else "neq.published"
     if search:
         params["or"] = "(" + ",".join(f"{field}.ilike.*{search.strip()}*" for field in config["search"].split(",")) + ")"
-    if user.role not in {"admin", "manager"}:
+    if not has_capability(user, "kms.manage"):
         params["status"] = "eq.published"
     async with httpx.AsyncClient(timeout=10) as client:
         rows = await _request(client, "GET", config["table"], params=params)
@@ -309,7 +309,7 @@ async def get_knowledge(knowledge_type: str, item_id: str, user: InternalUser, *
     config = _type_config(knowledge_type)
     item_id = _validate_uuid(item_id, "Knowledge ID")
     params = {config["id"]: f"eq.{item_id}", "select": "*", "limit": "1"}
-    if user.role not in {"admin", "manager"}:
+    if not has_capability(user, "kms.manage"):
         params["status"] = "eq.published"
     async with httpx.AsyncClient(timeout=10) as client:
         rows = await _request(client, "GET", config["table"], params=params)
@@ -384,7 +384,7 @@ async def _get_raw_knowledge(knowledge_type: str, item_id: str) -> dict[str, Any
 
 
 def _ensure_visible(item: dict[str, Any], user: InternalUser) -> None:
-    if user.role not in {"admin", "manager"} and _status(item) != "published":
+    if not has_capability(user, "kms.manage") and _status(item) != "published":
         raise HTTPException(status_code=404, detail="Konten knowledge tidak ditemukan.")
 
 

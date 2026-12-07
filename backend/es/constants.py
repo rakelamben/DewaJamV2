@@ -9,6 +9,7 @@ DOMAIN_CODES = {
 
 INTERNAL_ROLE_DOMAIN_ACCESS: dict[str, set[str]] = {
     "admin": DOMAIN_CODES,
+    "executive": {"MGR_KPI_DIAGNOSTIC", "MGR_WORKFLOW_APPROVAL"},
     "manager": {
         "MGR_KPI_DIAGNOSTIC",
         "MGR_WORKFLOW_APPROVAL",
@@ -18,9 +19,7 @@ INTERNAL_ROLE_DOMAIN_ACCESS: dict[str, set[str]] = {
         "CUST_WATCH_ADVISOR",
     },
     "staf_gudang": {"WAREHOUSE_QC_INBOUND", "WAREHOUSE_STOCK_ANOMALY"},
-    "gudang": {"WAREHOUSE_QC_INBOUND", "WAREHOUSE_STOCK_ANOMALY"},
     "staf_operasional": {"STAFF_POS_CROSSSELL"},
-    "kasir": {"STAFF_POS_CROSSSELL"},
 }
 
 CUSTOMER_DOMAIN_CODES = {"CUST_WATCH_ADVISOR"}

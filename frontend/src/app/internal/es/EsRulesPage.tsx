@@ -21,7 +21,7 @@ const operators: Array<EsRuleClause["op"]> = ["==", "!=", ">=", "<=", ">", "<", 
 export default function EsRulesPage() {
   const { domainCode } = useParams()
   const code = (domainCode?.toUpperCase() ?? "") as EsDomainCode
-  const { session, profile } = useAuth()
+  const { session, can } = useAuth()
 
   const [domain, setDomain] = useState<EsDomainSummary | null>(null)
   const [facts, setFacts] = useState<EsFactDefinition[]>([])
@@ -47,7 +47,7 @@ export default function EsRulesPage() {
     Array<{ fact: string; op: EsRuleClause["op"]; value: string; weight: string }>
   >([{ fact: "", op: "==", value: "", weight: "1" }])
 
-  const canManage = profile?.role === "admin" || profile?.role === "manager"
+  const canManage = can("es.rules.manage")
 
   async function loadRules() {
     if (!session || !code) {

@@ -6,7 +6,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from auth import InternalUser
+from core.auth import InternalUser, has_capability
 from oas import _request, create_internal_notification, record_activity
 
 CORRESPONDENCE_TYPES = {"masuk", "keluar"}
@@ -179,8 +179,8 @@ async def list_dispositions(correspondence_id: str, user: InternalUser) -> list[
 
 
 async def create_disposition(correspondence_id: str, payload: DispositionCreateInput, user: InternalUser) -> dict[str, Any]:
-    if user.role not in {"manager", "admin"}:
-        raise HTTPException(status_code=403, detail="Hanya manager atau admin yang dapat membuat disposisi.")
+    if not has_capability(user, "oas.correspondence.manage"):
+        raise HTTPException(status_code=403, detail="Akun tidak memiliki izin untuk membuat disposisi.")
     await get_correspondence(correspondence_id)
     await _ensure_personnel(payload.disposisi_ke)
     disposition_id = str(uuid4())
@@ -201,7 +201,7 @@ async def update_disposition(disposition_id: str, payload: DispositionUpdateInpu
         if not rows:
             raise HTTPException(status_code=404, detail="Disposisi tidak ditemukan.")
         current = rows[0]
-        if user.role not in {"manager", "admin"} and str(current.get("disposisi_ke")) != user.entity_id:
+        if not has_capability(user, "oas.correspondence.manage") and str(current.get("disposisi_ke")) != user.entity_id:
             raise HTTPException(status_code=403, detail="Disposisi bukan milik Anda.")
         if payload.status == "selesai" and not (payload.completion_note or payload.catatan or "").strip():
             raise HTTPException(status_code=422, detail="Catatan penyelesaian wajib diisi.")

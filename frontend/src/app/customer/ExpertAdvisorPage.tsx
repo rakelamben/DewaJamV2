@@ -1,8 +1,39 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link } from "react-router"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  WatchIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+import { cn } from "cn"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Label } from "@/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { MarketplaceFooter, MarketplaceHeader } from "@/components/marketplace-header"
 import { useCustomerAuth } from "../../auth/CustomerAuthContext"
 import {
@@ -11,10 +42,8 @@ import {
 } from "../../../lib/es-api"
 import type {
   EsConsultationOutput,
-  EsDomainSummary,
   EsFactDefinition,
 } from "../../../lib/es-types"
-import { toast } from "sonner"
 
 const currency = new Intl.NumberFormat("id-ID", {
   style: "currency",
@@ -22,57 +51,83 @@ const currency = new Intl.NumberFormat("id-ID", {
   maximumFractionDigits: 0,
 })
 
-const confidenceChoices = [
-  { value: "1", label: "Sangat Yakin (100%)" },
-  { value: "0.85", label: "Yakin (85%)" },
-  { value: "0.7", label: "Cukup Yakin (70%)" },
-  { value: "0.5", label: "Masih Fleksibel (50%)" },
+const FLEXIBILITY_CHOICES = [
+  { value: "1", label: "Pasti" },
+  { value: "0.7", label: "Cukup Yakin" },
+  { value: "0.5", label: "Fleksibel" },
 ]
 
+const INFERRED_FACT_LABELS: Record<string, string> = {
+  I_WATER_NEED: "Ketahanan Air",
+  I_SIZE_FIT: "Proporsi Case",
+}
+
+const INFERRED_VALUE_LABELS: Record<string, string> = {
+  high_10atm: "Minimal 10 ATM (tahan air tinggi)",
+  compact_34_38: "Ramping 34–38 mm",
+}
+
 export default function ExpertAdvisorPage() {
-  const { session, profile } = useCustomerAuth()
-  const [domain, setDomain] = useState<EsDomainSummary | null>(null)
+  const { session } = useCustomerAuth()
   const [questions, setQuestions] = useState<EsFactDefinition[]>([])
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [cfInputs, setCfInputs] = useState<Record<string, string>>({})
+  const [showFlexibility, setShowFlexibility] = useState(false)
+  const [showAnalysisDetail, setShowAnalysisDetail] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const [result, setResult] = useState<EsConsultationOutput | null>(null)
 
-  async function loadSchema() {
+  const loadSchema = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
       const data = await getCustomerWatchAdvisorSchema(session?.access_token ?? null)
-      setDomain(data.domain)
       setQuestions(data.questions)
       const defaultAnswers: Record<string, string> = {}
       const defaultCfs: Record<string, string> = {}
       for (const q of data.questions) {
-        if (q.opsi_nilai.length > 0) {
-          defaultAnswers[q.kode] = q.opsi_nilai[0].value
-        } else {
-          defaultAnswers[q.kode] = ""
-        }
+        defaultAnswers[q.kode] = q.opsi_nilai[0]?.value ?? ""
         defaultCfs[q.kode] = "1"
       }
       setAnswers(defaultAnswers)
       setCfInputs(defaultCfs)
     } catch (err) {
-      const msg =
+      setError(
         err instanceof Error
           ? err.message
-          : "Gagal memuat kuesioner Konsultan Horologi."
-      setError(msg)
+          : "Gagal memuat pertanyaan konsultasi."
+      )
     } finally {
       setLoading(false)
     }
-  }
+  }, [session?.access_token])
 
   useEffect(() => {
     void loadSchema()
-  }, [session?.access_token])
+  }, [loadSchema])
+
+  const answeredCount = useMemo(
+    () => questions.filter((q) => Boolean(answers[q.kode])).length,
+    [questions, answers]
+  )
+
+  const progressPct =
+    questions.length > 0 ? Math.round((answeredCount / questions.length) * 100) : 0
+
+  function handleReset() {
+    const resetAnswers: Record<string, string> = {}
+    const resetCfs: Record<string, string> = {}
+    for (const q of questions) {
+      resetAnswers[q.kode] = q.opsi_nilai[0]?.value ?? ""
+      resetCfs[q.kode] = "1"
+    }
+    setAnswers(resetAnswers)
+    setCfInputs(resetCfs)
+    setResult(null)
+    setShowAnalysisDetail(false)
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -89,12 +144,12 @@ export default function ExpertAdvisorPage() {
         persist: true,
       })
       setResult(output)
-      toast.success("Evaluasi horologi selesai. Lihat rekomendasi di bawah.")
+      setShowAnalysisDetail(false)
     } catch (err) {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Gagal menjalankan analisis rekomendasi jam tangan."
+          : "Gagal mencari rekomendasi jam tangan."
       )
     } finally {
       setEvaluating(false)
@@ -104,255 +159,275 @@ export default function ExpertAdvisorPage() {
   return (
     <>
       <MarketplaceHeader />
-      <main className="mx-auto max-w-6xl px-4 py-10 md:py-14">
-        <header className="border-b pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-              Dewa Jam Horology Expert System
-            </p>
-            <Badge variant="outline">
-              Status Sesi:{" "}
-              {profile ? `Pelanggan Terdaftar (${profile.nama})` : "Tamu (Guest Mode)"}
-            </Badge>
-          </div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">
-            Konsultan Horologi & Pencari Spesifikasi Jam
+      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 md:py-12">
+        {/* Clean Header (No eyebrows, no technical jargon) */}
+        <header className="flex flex-col gap-2 border-b pb-6">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Konsultan Jam Tangan
           </h1>
-          <p className="mt-3 max-w-2xl text-base text-muted-foreground">
-            Jawab enam parameter teknis berikut sesuai aktivitas, ukuran pergelangan, sensitivitas
-            kulit, dan preferensi mesin Anda. Sistem pakar kami menurunkan profil ketahanan air
-            (ATM), dimensi casing, dan material tali sebelum mencocokkannya ke stok aktif Dewa Jam.
+          <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
+            Jawab beberapa pertanyaan singkat untuk menemukan jam tangan yang paling sesuai
+            dengan aktivitas dan gayamu.
           </p>
         </header>
 
         {loading ? (
-          <section aria-label="Memuat kuesioner horologi" className="mt-8 grid gap-4">
-            {[1, 2, 3].map((item) => (
-              <Card key={item}>
-                <CardContent className="grid gap-3 p-6">
-                  <div className="h-5 w-72 animate-pulse rounded bg-muted" />
-                  <div className="h-10 w-full animate-pulse rounded bg-muted" />
-                </CardContent>
-              </Card>
-            ))}
-          </section>
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="flex flex-col gap-4 lg:col-span-7">
+              {[1, 2, 3].map((item) => (
+                <Card key={item}>
+                  <CardHeader>
+                    <Skeleton className="h-5 w-3/4" />
+                  </CardHeader>
+                  <CardContent className="grid gap-2.5 sm:grid-cols-2">
+                    <Skeleton className="h-11 w-full" />
+                    <Skeleton className="h-11 w-full" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            <div className="lg:col-span-5">
+              <Skeleton className="h-72 w-full rounded-xl" />
+            </div>
+          </div>
         ) : error ? (
-          <section aria-live="polite" className="mt-8">
-            <Card className="border-destructive/40 bg-destructive/5">
-              <CardHeader>
-                <CardTitle className="text-base text-destructive">
-                  Tidak Dapat Memuat Kuesioner Horologi
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 text-sm">
-                <p className="text-muted-foreground">{error}</p>
-                <Button type="button" variant="outline" onClick={() => void loadSchema()}>
-                  Coba Lagi
-                </Button>
-              </CardContent>
-            </Card>
-          </section>
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertTitle>Pertanyaan gagal dimuat</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
+              <span>{error}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void loadSchema()}>
+                Coba Lagi
+              </Button>
+            </AlertDescription>
+          </Alert>
         ) : questions.length === 0 ? (
-          <section aria-live="polite" className="mt-8">
-            <Card>
-              <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                Daftar pertanyaan konsultasi belum tersedia saat ini.
-              </CardContent>
-            </Card>
-          </section>
+          <Card>
+            <CardContent className="p-8">
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <WatchIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>Konsultasi belum tersedia</EmptyTitle>
+                  <EmptyDescription>
+                    Daftar pertanyaan belum siap saat ini. Silakan kembali ke katalog produk.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            </CardContent>
+          </Card>
         ) : (
-          <div className="mt-8 grid gap-8 lg:grid-cols-12">
-            <section className="lg:col-span-7" aria-label="Kuesioner preferensi jam tangan">
-              <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-5">
+          <div className="grid gap-8 lg:grid-cols-12">
+            {/* Questionnaire Column */}
+            <section className="flex flex-col gap-5 lg:col-span-7" aria-label="Pertanyaan preferensi">
+              {/* Progress Bar */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Progres preferensi</span>
+                  <span className="font-medium text-foreground tabular-nums">
+                    {answeredCount} / {questions.length} terjawab
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-200"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
                 {questions.map((q, index) => {
-                  const selectId = `cust-q-${q.kode}`
-                  const cfId = `cust-cf-${q.kode}`
                   const selectedVal = answers[q.kode] ?? ""
                   return (
                     <Card key={q.kode}>
                       <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs text-muted-foreground">
-                            Parameter 0{index + 1} · {q.nama}
+                        <div className="flex items-start gap-3">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
+                            {index + 1}
                           </span>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {q.kode}
-                          </span>
+                          <CardTitle className="text-base font-medium leading-snug">
+                            {q.pertanyaan || q.nama}
+                          </CardTitle>
                         </div>
-                        <CardTitle className="text-base leading-snug">
-                          <label htmlFor={selectId}>{q.pertanyaan || q.nama}</label>
-                        </CardTitle>
                       </CardHeader>
-                      <CardContent className="grid gap-3">
-                        <div className="grid gap-2 sm:grid-cols-2">
+                      <CardContent>
+                        <RadioGroup
+                          value={selectedVal}
+                          onValueChange={(value) =>
+                            setAnswers((prev) => ({ ...prev, [q.kode]: String(value) }))
+                          }
+                          className="grid gap-2.5 sm:grid-cols-2"
+                        >
                           {q.opsi_nilai.map((opt) => {
+                            const optionId = `q-${q.kode}-${opt.value}`
                             const isSelected = selectedVal === opt.value
                             return (
-                              <button
+                              <label
                                 key={opt.value}
-                                type="button"
-                                onClick={() =>
-                                  setAnswers((prev) => ({ ...prev, [q.kode]: opt.value }))
-                                }
-                                aria-pressed={isSelected}
-                                className={
+                                htmlFor={optionId}
+                                className={cn(
+                                  "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-colors",
                                   isSelected
-                                    ? "min-h-11 rounded-md border-2 border-foreground bg-foreground/5 px-3 py-2.5 text-left text-sm font-medium"
-                                    : "min-h-11 rounded-md border bg-background px-3 py-2.5 text-left text-sm text-muted-foreground transition hover:border-foreground/40 hover:text-foreground"
-                                }
+                                    ? "border-primary bg-primary/5 font-medium text-foreground"
+                                    : "border-border bg-background text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                                )}
                               >
-                                {opt.label}
-                              </button>
+                                <RadioGroupItem value={opt.value} id={optionId} />
+                                <span className="leading-snug">{opt.label}</span>
+                              </label>
                             )
                           })}
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">
-                          <label htmlFor={cfId} className="text-muted-foreground">
-                            Tingkat kepastian preferensi ini:
-                          </label>
-                          <select
-                            id={cfId}
-                            className="h-9 rounded border bg-background px-2.5 text-xs"
-                            value={cfInputs[q.kode] ?? "1"}
-                            onChange={(e) =>
-                              setCfInputs((prev) => ({ ...prev, [q.kode]: e.target.value }))
-                            }
-                          >
-                            {confidenceChoices.map((ch) => (
-                              <option key={ch.value} value={ch.value}>
-                                {ch.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        </RadioGroup>
                       </CardContent>
                     </Card>
                   )
                 })}
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-muted/25 p-4">
-                  <p className="text-xs text-muted-foreground">
-                    Domain aktif: <span className="font-mono">{domain?.kode}</span>. Hasil evaluasi
-                    dihitung menggunakan Forward Chaining dan Certainty Factor.
-                  </p>
-                  <Button type="submit" disabled={evaluating} className="min-h-11 px-6">
-                    {evaluating
-                      ? "Menganalisis Spesifikasi..."
-                      : "Analisis & Cari Jam Tangan"}
+                {/* Progressive Disclosure (#16): Optional Flexibility / CF Controls */}
+                <Card className="bg-muted/20">
+                  <CardContent className="flex flex-col gap-3 p-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowFlexibility((current) => !current)}
+                      className="flex w-full items-center justify-between text-left text-sm font-medium"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <SlidersHorizontalIcon className="size-4 text-muted-foreground" />
+                        Atur fleksibilitas preferensi (opsional)
+                      </span>
+                      {showFlexibility ? (
+                        <ChevronUpIcon className="size-4 text-muted-foreground" />
+                      ) : (
+                        <ChevronDownIcon className="size-4 text-muted-foreground" />
+                      )}
+                    </button>
+
+                    {showFlexibility && (
+                      <div className="flex flex-col gap-3 border-t pt-3">
+                        <p className="text-xs text-muted-foreground">
+                          Tandai preferensi yang masih boleh ditawar agar rekomendasi lebih luas.
+                        </p>
+                        {questions.map((q) => (
+                          <div
+                            key={q.kode}
+                            className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <Label className="text-muted-foreground">{q.nama}</Label>
+                            <ToggleGroup
+                              value={[cfInputs[q.kode] ?? "1"]}
+                              onValueChange={(values) => {
+                                const next = values[0]
+                                if (next) {
+                                  setCfInputs((prev) => ({ ...prev, [q.kode]: next }))
+                                }
+                              }}
+                              variant="outline"
+                              size="sm"
+                            >
+                              {FLEXIBILITY_CHOICES.map((ch) => (
+                                <ToggleGroupItem key={ch.value} value={ch.value}>
+                                  {ch.label}
+                                </ToggleGroupItem>
+                              ))}
+                            </ToggleGroup>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Primary CTA Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  {result ? (
+                    <Button type="button" variant="ghost" onClick={handleReset}>
+                      <RotateCcwIcon data-icon="inline-start" />
+                      Ulangi
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Hasil langsung dicocokkan dengan stok tersedia.
+                    </span>
+                  )}
+                  <Button type="submit" size="lg" disabled={evaluating}>
+                    <SparklesIcon data-icon="inline-start" />
+                    {evaluating ? "Mencari rekomendasi..." : "Cari Rekomendasi"}
                   </Button>
                 </div>
               </form>
             </section>
 
-            <aside className="lg:col-span-5" aria-label="Hasil diagnosis horologi">
+            {/* Results Column */}
+            <aside className="lg:col-span-5" aria-label="Rekomendasi jam tangan">
               {!result ? (
-                <Card className="sticky top-24 border-dashed">
-                  <CardHeader>
-                    <CardTitle className="text-lg">Ringkasan Spesifikasi & Rekomendasi</CardTitle>
-                  </CardHeader>
-                  <CardContent className="grid gap-3 text-sm text-muted-foreground">
-                    <p>
-                      Pilih jawaban pada enam parameter di sebelah kiri lalu tekan tombol{" "}
-                      <strong className="text-foreground">Analisis & Cari Jam Tangan</strong>.
-                    </p>
-                    <div className="rounded-md border bg-muted/20 p-3 font-mono text-xs">
-                      <p className="font-semibold text-foreground">Tahapan Mesin Pakar:</p>
-                      <ol className="mt-1.5 list-inside list-decimal space-y-1">
-                        <li>Menurunkan profil ketahanan air minimum (ATM).</li>
-                        <li>Menentukan rentang diameter casing sesuai pergelangan.</li>
-                        <li>Menyaring material strap yang aman bagi kulit.</li>
-                        <li>Menghitung Certainty Factor dan mencocokkan stok riil.</li>
-                      </ol>
-                    </div>
+                <Card className="sticky top-20">
+                  <CardContent className="p-8">
+                    <Empty>
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <SparklesIcon />
+                        </EmptyMedia>
+                        <EmptyTitle>Siap mencocokkan jam tanganmu</EmptyTitle>
+                        <EmptyDescription>
+                          Pilih jawaban di sebelah kiri, lalu tekan{" "}
+                          <strong className="text-foreground">Cari Rekomendasi</strong> untuk
+                          melihat pilihan yang paling pas.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
                   </CardContent>
                 </Card>
               ) : (
-                <div className="grid gap-5" aria-live="polite">
-                  <Card className="border-foreground/30">
-                    <CardHeader className="border-b bg-muted/20 pb-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs uppercase text-muted-foreground">
-                          Profil Teknis Anda
-                        </span>
-                        <Badge variant="secondary">
-                          Aktor: {result.actor_type === "customer" ? "Customer" : "Guest"}
-                        </Badge>
-                      </div>
-                      <CardTitle className="text-lg">
-                        Spesifikasi Antara (Intermediate Facts)
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-2.5 pt-4 text-xs">
-                      {Object.entries(result.inferred_facts).map(([k, info]) => (
-                        <div
-                          key={k}
-                          className="flex items-center justify-between rounded border bg-muted/15 px-3 py-2"
-                        >
-                          <span className="font-mono text-muted-foreground">{k}</span>
-                          <span className="font-mono font-semibold">
-                            {String(info.value)} (CF {(info.cf * 100).toFixed(0)}%)
-                          </span>
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-
+                <div className="flex flex-col gap-4 lg:sticky lg:top-20" aria-live="polite">
                   {result.results.map((res) => (
-                    <Card key={res.conclusion_code} className="border-foreground/25">
-                      <CardHeader className="pb-3">
+                    <Card key={res.conclusion_code}>
+                      <CardHeader>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Badge variant="default">Rekomendasi #{res.urutan}</Badge>
-                          <span className="font-mono text-sm font-bold">
-                            Keyakinan {(res.cf_combined * 100).toFixed(1)}% ({res.confidence_level})
-                          </span>
+                          <Badge variant={res.urutan === 1 ? "default" : "secondary"}>
+                            {res.urutan === 1 ? "Paling Sesuai" : `Alternatif #${res.urutan}`}
+                          </Badge>
+                          <Badge variant="outline" className="tabular-nums">
+                            Cocok {Math.round(res.cf_combined * 100)}%
+                          </Badge>
                         </div>
                         <CardTitle className="mt-2 text-xl">{res.conclusion_title}</CardTitle>
+                        <CardDescription className="leading-relaxed">
+                          {res.explanation}
+                        </CardDescription>
                       </CardHeader>
-                      <CardContent className="grid gap-4 text-sm">
-                        <p className="leading-relaxed text-muted-foreground">{res.explanation}</p>
 
-                        <details className="rounded border bg-muted/20 p-3 text-xs">
-                          <summary className="font-mono font-medium text-foreground">
-                            Alasan Pakar ({res.fired_rules.length} Rule Terpenuhi)
-                          </summary>
-                          <ul className="mt-2 space-y-1.5 text-muted-foreground">
-                            {res.fired_rules.map((tr) => (
-                              <li key={tr.rule_code} className="font-mono">
-                                [{tr.rule_code}] {tr.rule_name} (CF Rule {tr.cf_rule.toFixed(2)})
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-
-                        <div className="grid gap-2.5 border-t pt-3">
-                          <h3 className="font-mono text-xs font-semibold uppercase text-muted-foreground">
-                            Produk Tersedia di Katalog ({res.matched_products.length})
-                          </h3>
+                      <CardContent className="flex flex-col gap-4">
+                        <Separator />
+                        <div className="flex flex-col gap-2.5">
+                          <p className="text-xs font-semibold text-muted-foreground">
+                            Pilihan di Katalog ({res.matched_products.length})
+                          </p>
                           {res.matched_products.length === 0 ? (
-                            <p className="text-xs text-muted-foreground">
-                              Belum ada stok produk dengan kategori ini saat ini.
+                            <p className="text-sm text-muted-foreground">
+                              Belum ada stok yang cocok untuk kategori ini saat ini.
                             </p>
                           ) : (
                             res.matched_products.map((prod) => (
                               <div
                                 key={prod.product_id}
-                                className="flex items-center justify-between gap-3 rounded-md border p-3"
+                                className="flex items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3.5"
                               >
-                                <div>
-                                  <p className="font-medium">{prod.nama}</p>
-                                  <p className="font-mono text-xs text-muted-foreground">
+                                <div className="flex min-w-0 flex-col gap-0.5">
+                                  <p className="truncate text-sm font-semibold">{prod.nama}</p>
+                                  <p className="text-xs text-muted-foreground tabular-nums">
                                     {currency.format(prod.harga)} · Stok {prod.stok}
                                   </p>
-                                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                    {prod.match_reasons.join(" · ")}
-                                  </p>
                                 </div>
-                                <Link to={`/product/${prod.product_id}`}>
-                                  <Button type="button" size="sm" variant="outline">
-                                    Lihat Jam
-                                  </Button>
-                                </Link>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  render={<Link to={`/product/${prod.product_id}`} />}
+                                >
+                                  Lihat Jam
+                                  <ArrowRightIcon data-icon="inline-end" />
+                                </Button>
                               </div>
                             ))
                           )}
@@ -360,6 +435,55 @@ export default function ExpertAdvisorPage() {
                       </CardContent>
                     </Card>
                   ))}
+
+                  {/* Progressive Disclosure: Optional Technical Breakdown */}
+                  {(Object.keys(result.inferred_facts).length > 0 ||
+                    result.results.some((r) => r.fired_rules.length > 0)) && (
+                    <Card className="bg-muted/20">
+                      <CardContent className="flex flex-col gap-3 p-4">
+                        <button
+                          type="button"
+                          onClick={() => setShowAnalysisDetail((current) => !current)}
+                          className="flex w-full items-center justify-between text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          <span>Lihat detail analisis</span>
+                          {showAnalysisDetail ? (
+                            <ChevronUpIcon className="size-4" />
+                          ) : (
+                            <ChevronDownIcon className="size-4" />
+                          )}
+                        </button>
+
+                        {showAnalysisDetail && (
+                          <div className="flex flex-col gap-3 border-t pt-3 text-xs">
+                            {Object.entries(result.inferred_facts).map(([k, info]) => (
+                              <div
+                                key={k}
+                                className="flex items-center justify-between gap-2"
+                              >
+                                <span className="text-muted-foreground">
+                                  {INFERRED_FACT_LABELS[k] ?? k}
+                                </span>
+                                <span className="font-medium">
+                                  {INFERRED_VALUE_LABELS[String(info.value)] ?? String(info.value)}
+                                </span>
+                              </div>
+                            ))}
+                            {result.results[0]?.fired_rules.length ? (
+                              <div className="flex flex-col gap-1 border-t pt-2 text-muted-foreground">
+                                <span className="font-medium text-foreground">
+                                  Dasar pertimbangan ({result.results[0].fired_rules.length} aturan):
+                                </span>
+                                {result.results[0].fired_rules.map((tr) => (
+                                  <span key={tr.rule_code}>• {tr.rule_name}</span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
                 </div>
               )}
             </aside>

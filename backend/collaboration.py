@@ -8,7 +8,8 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from auth import InternalUser
+from core.auth import InternalUser
+from core.permissions import ALLOWED_INTERNAL_ROLES
 from config import SUPABASE_SECRET_KEY, SUPABASE_URL, SUPABASE_DB_SCHEMA
 from oas import create_internal_notification, record_activity, _request
 
@@ -54,6 +55,7 @@ async def _personnel_rows() -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         for table, personnel_type, select in (
             ("admins", "admin", "personnel_id,nama"),
+            ("executives", "executive", "personnel_id,nama"),
             ("managers", "manager", "personnel_id,nama"),
             ("staff", "staff", "personnel_id,nama,role,manager_id"),
         ):
@@ -101,7 +103,7 @@ async def send_message(payload: MessageCreateInput, user: InternalUser) -> dict[
         raise HTTPException(status_code=422, detail="Penerima atau target role wajib dipilih.")
     if payload.receiver_id:
         await _ensure_personnel(payload.receiver_id)
-    if payload.target_role and payload.target_role not in {"admin", "manager", "kasir", "gudang", "staf_operasional", "staf_gudang"}:
+    if payload.target_role and payload.target_role not in ALLOWED_INTERNAL_ROLES:
         raise HTTPException(status_code=422, detail="Target role tidak valid.")
 
     body = {

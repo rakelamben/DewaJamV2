@@ -9,7 +9,7 @@ type CustomerAuthValue = { profile: CustomerProfile | null; session: Session | n
 const CustomerAuthContext = createContext<CustomerAuthValue | null>(null)
 
 async function fetchProfile(token: string) {
-  const response = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:8000"}/api/customer/me`, { headers: { Authorization: `Bearer ${token}` } })
+  const response = await fetch(`${import.meta.env.VITE_API_URL ?? "http://localhost:8000"}/api/store/profile`, { headers: { Authorization: `Bearer ${token}` } })
   if (!response.ok) throw new Error("Akun customer belum terdaftar.")
   return (await response.json()) as CustomerProfile
 }

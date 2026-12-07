@@ -9,7 +9,8 @@ from fastapi import HTTPException, status
 from pydantic import BaseModel, Field
 
 from auth import InternalUser
-from config import SUPABASE_DB_SCHEMA, SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.config import SCHEMA_TPS, SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.db import db_headers, resolve_schema
 from oas import create_internal_notification, record_activity
 
 logger = logging.getLogger(__name__)
@@ -33,17 +34,8 @@ class CancelTransactionInput(BaseModel):
     reason: str | None = None
 
 
-def _headers(prefer: str | None = None) -> dict[str, str]:
-    headers = {
-        "apikey": SUPABASE_SECRET_KEY,
-        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
-        "Accept-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Type": "application/json",
-    }
-    if prefer:
-        headers["Prefer"] = prefer
-    return headers
+def _headers(prefer: str | None = None, schema: str = SCHEMA_TPS) -> dict[str, str]:
+    return db_headers(schema=schema, prefer=prefer)
 
 
 async def _request(
@@ -51,28 +43,31 @@ async def _request(
     method: str,
     path: str,
     *,
+    schema: str | None = None,
     params: dict[str, str] | None = None,
     body: Any = None,
     prefer: str | None = None,
 ) -> list[dict[str, Any]]:
+    target_schema = resolve_schema(path, schema)
     response = await client.request(
         method,
         f"{SUPABASE_URL}/rest/v1/{path}",
-        headers=_headers(prefer),
+        headers=_headers(prefer, schema=target_schema),
         params=params,
         json=body,
     )
     if response.status_code >= 400:
         logger.error(
-            "Supabase POS error: %s %s returned %s: %s",
-            method,
+            "Supabase [%s.%s] error: %s returned %s: %s",
+            target_schema,
             path,
+            method,
             response.status_code,
             response.text,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gagal mengakses data POS.",
+            detail="Gagal mengakses data.",
         )
     if not response.content:
         return []
@@ -80,10 +75,10 @@ async def _request(
 
 
 def _today_range() -> tuple[str, str]:
-    # POS sementara menggunakan hari kalender UTC; timezone toko dapat dikonfigurasi kemudian.
-    today = datetime.now(timezone.utc).date()
-    start = datetime.combine(today, time.min, tzinfo=timezone.utc).isoformat()
-    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=timezone.utc).isoformat()
+    wib = timezone(timedelta(hours=7))
+    today = datetime.now(wib).date()
+    start = datetime.combine(today, time.min, tzinfo=wib).isoformat()
+    end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=wib).isoformat()
     return start, end
 
 
@@ -272,7 +267,7 @@ async def create_transaction(payload: PosTransactionInput, current_user: Interna
 async def list_today_transactions() -> list[dict[str, Any]]:
     start, end = _today_range()
     async with httpx.AsyncClient(timeout=10) as client:
-        return await _request(
+        transactions = await _request(
             client,
             "GET",
             "transactions",
@@ -284,6 +279,26 @@ async def list_today_transactions() -> list[dict[str, Any]]:
                 "order": "tanggal_transaksi.desc",
             },
         )
+        if not transactions:
+            return []
+        tx_ids = ",".join(str(row["transaction_id"]) for row in transactions)
+        items = await _request(
+            client,
+            "GET",
+            "transaction_items",
+            params={
+                "transaction_id": f"in.({tx_ids})",
+                "select": "transaction_id,qty",
+            },
+        )
+        counts: dict[str, int] = {}
+        for item in items:
+            tid = str(item["transaction_id"])
+            counts[tid] = counts.get(tid, 0) + int(item.get("qty") or 0)
+        return [
+            {**row, "item_count": counts.get(str(row["transaction_id"]), 0)}
+            for row in transactions
+        ]
 
 
 async def get_transaction(transaction_id: str) -> dict[str, Any]:
@@ -388,5 +403,18 @@ async def cancel_transaction(
             params={"transaction_id": f"eq.{transaction_id}"},
             body={"status": "canceled"},
             prefer="return=minimal",
+        )
+        await record_activity(
+            current_user,
+            action="cancel",
+            resource_type="transaction",
+            resource_id=transaction_id,
+            module="pos",
+            status="success",
+            description=f"Transaksi POS {transaction.get('no_invoice')} dibatalkan.",
+            metadata={
+                "invoice": transaction.get("no_invoice"),
+                "reason": payload.reason,
+            },
         )
         return await get_transaction(transaction_id)

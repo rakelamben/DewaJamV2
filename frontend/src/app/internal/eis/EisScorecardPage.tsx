@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { useAuth } from "../../../auth/AuthContext"
 import { getEisScorecard, saveEisKpiTarget } from "../../../../lib/eis-api"
 import type { EisKpiItem, EisScorecardResponse } from "../../../../lib/eis-types"
+import { formatPerspectiveLabel } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
@@ -46,7 +47,8 @@ function statusBadge(status: EisKpiItem["status"]) {
 }
 
 export default function EisScorecardPage() {
-  const { session } = useAuth()
+  const { session, can } = useAuth()
+  const canManageKpi = can("eis.kpi.manage")
   const [dateFrom, setDateFrom] = useState(isoDate(startOfMonth))
   const [dateTo, setDateTo] = useState(isoDate(now))
   const [data, setData] = useState<EisScorecardResponse | null>(null)
@@ -165,9 +167,11 @@ export default function EisScorecardPage() {
           <Button type="button" variant="outline" onClick={() => void load(false)} disabled={loading} className="min-h-10">
             Muat Ulang
           </Button>
-          <Button type="button" onClick={() => void load(true)} disabled={loading} className="min-h-10">
-            Simpan Snapshot KPI
-          </Button>
+          {canManageKpi && (
+            <Button type="button" onClick={() => void load(true)} disabled={loading} className="min-h-10">
+              Simpan Snapshot KPI
+            </Button>
+          )}
         </div>
       </header>
 
@@ -192,8 +196,8 @@ export default function EisScorecardPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="grid content-start gap-6 lg:col-span-2">
+        <div className={canManageKpi ? "grid gap-6 lg:grid-cols-3" : "grid gap-6"}>
+          <div className={canManageKpi ? "grid content-start gap-6 lg:col-span-2" : "grid content-start gap-6"}>
             {Object.entries(perspectiveMeta).map(([key, meta]) => {
               const items = grouped[key] ?? []
               return (
@@ -245,7 +249,8 @@ export default function EisScorecardPage() {
             })}
           </div>
 
-          <aside className="grid content-start gap-4" aria-label="Formulir target KPI strategis">
+          {canManageKpi && (
+            <aside className="grid content-start gap-4" aria-label="Formulir target KPI strategis">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Tetapkan Target KPI Strategis</CardTitle>
@@ -267,7 +272,7 @@ export default function EisScorecardPage() {
                     >
                       {(data?.items ?? []).map((item) => (
                         <option key={item.kpi_id} value={item.kpi_id}>
-                          [{item.perspektif}] {item.nama_kpi} ({item.satuan})
+                          [{formatPerspectiveLabel(item.perspektif)}] {item.nama_kpi} ({item.satuan})
                         </option>
                       ))}
                     </select>
@@ -340,6 +345,7 @@ export default function EisScorecardPage() {
               </CardContent>
             </Card>
           </aside>
+          )}
         </div>
       )}
     </main>

@@ -3,7 +3,7 @@ from datetime import date
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 
-from auth import ROLE_CAPABILITIES, InternalUser, require_capability
+from core.auth import InternalUser, require_capability
 
 from .schemas import (
     BriefingCreateBody,
@@ -38,17 +38,6 @@ from .services import (
     update_exception_status,
     update_what_if_status,
     upsert_kpi_target,
-)
-
-ROLE_CAPABILITIES.setdefault("manager", set()).update(
-    {
-        "eis.view",
-        "eis.etl.run",
-        "eis.kpi.manage",
-        "eis.exception.manage",
-        "eis.decision.manage",
-        "eis.scenario.manage",
-    }
 )
 
 router = APIRouter(prefix="/api/eis", tags=["Executive Information System"])

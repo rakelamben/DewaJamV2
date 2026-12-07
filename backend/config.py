@@ -1,13 +1,31 @@
-import os
+"""Compatibility shim re-exporting settings from core.config."""
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
-SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "") or os.getenv(
-    "SUPABASE_SERVICE_ROLE_KEY", ""
+from core.config import (
+    FRONTEND_ORIGIN,
+    SCHEMA_CORE,
+    SCHEMA_EIS,
+    SCHEMA_ISS,
+    SCHEMA_KMS,
+    SCHEMA_MIS,
+    SCHEMA_OAS,
+    SCHEMA_TPS,
+    SUPABASE_DB_SCHEMA,
+    SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY,
+    SUPABASE_URL,
 )
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
-SUPABASE_DB_SCHEMA = os.getenv("SUPABASE_DB_SCHEMA", "toko_jam")
+
+__all__ = [
+    "FRONTEND_ORIGIN",
+    "SCHEMA_CORE",
+    "SCHEMA_EIS",
+    "SCHEMA_ISS",
+    "SCHEMA_KMS",
+    "SCHEMA_MIS",
+    "SCHEMA_OAS",
+    "SCHEMA_TPS",
+    "SUPABASE_DB_SCHEMA",
+    "SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_SECRET_KEY",
+    "SUPABASE_URL",
+]

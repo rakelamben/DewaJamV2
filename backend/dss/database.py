@@ -2,20 +2,12 @@ from typing import Any
 
 import httpx
 
-from config import SUPABASE_DB_SCHEMA, SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.config import SCHEMA_ISS
+from core.db import db_headers, db_request
 
 
-def headers(prefer: str | None = None) -> dict[str, str]:
-    value = {
-        "apikey": SUPABASE_SECRET_KEY,
-        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
-        "Accept-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Profile": SUPABASE_DB_SCHEMA,
-        "Content-Type": "application/json",
-    }
-    if prefer:
-        value["Prefer"] = prefer
-    return value
+def headers(prefer: str | None = None, schema: str = SCHEMA_ISS) -> dict[str, str]:
+    return db_headers(schema=schema, prefer=prefer)
 
 
 async def request(
@@ -23,19 +15,17 @@ async def request(
     method: str,
     table: str,
     *,
+    schema: str | None = None,
     params: dict[str, str] | None = None,
     body: Any = None,
     prefer: str | None = None,
 ) -> list[dict[str, Any]]:
-    response = await client.request(
+    return await db_request(
+        client,
         method,
-        f"{SUPABASE_URL}/rest/v1/{table}",
-        headers=headers(prefer),
+        table,
+        schema=schema,
         params=params,
-        json=body,
+        body=body,
+        prefer=prefer,
     )
-    if response.status_code >= 400:
-        raise RuntimeError(f"Supabase {method} {table} gagal ({response.status_code}): {response.text}")
-    if not response.content:
-        return []
-    return response.json()

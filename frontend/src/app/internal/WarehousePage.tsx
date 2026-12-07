@@ -22,6 +22,7 @@ import {
   type WarehouseMovement,
   type WarehouseStock,
 } from "../../../lib/api";
+import { formatMovementTypeLabel } from "../../../lib/formatters";
 import { useAuth } from "../../auth/AuthContext";
 
 const movementTypes = [
@@ -182,7 +183,7 @@ export default function WarehousePage() {
                   >
                     {movementTypes.map((type) => (
                       <option key={type} value={type}>
-                        {type}
+                        {formatMovementTypeLabel(type)}
                       </option>
                     ))}
                   </select>
@@ -365,7 +366,7 @@ export default function WarehousePage() {
               <option value="">Semua tipe</option>
               {movementTypes.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {formatMovementTypeLabel(type)}
                 </option>
               ))}
             </select>
@@ -390,9 +391,9 @@ export default function WarehousePage() {
                     {new Date(movement.created_at).toLocaleString("id-ID")}
                   </TableCell>
                   <TableCell>
-                    {movement.product?.nama_barang || movement.product_id}
+                    {movement.product?.nama_barang || "Produk"}
                   </TableCell>
-                  <TableCell>{movement.tipe_mutasi}</TableCell>
+                  <TableCell>{formatMovementTypeLabel(movement.tipe_mutasi)}</TableCell>
                   <TableCell
                     className={
                       movement.qty_change < 0

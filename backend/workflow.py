@@ -6,7 +6,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from auth import InternalUser
+from core.auth import InternalUser, has_capability
 from oas import _request, create_internal_notification, record_activity
 
 APPROVAL_TYPES = {"adjustment", "damaged", "return_in", "return_out"}
@@ -125,7 +125,7 @@ async def list_workflows(user: InternalUser, status: str | None = None) -> list[
     params: dict[str, str] = {"select": "*", "order": "created_at.desc", "limit": "200"}
     if status:
         params["current_status"] = f"eq.{status}"
-    if user.role not in {"manager", "admin"}:
+    if not (has_capability(user, "oas.workflows.approve") or has_capability(user, "oas.activity_logs.view")):
         params["requested_by"] = f"eq.{user.entity_id}"
     async with httpx.AsyncClient(timeout=10) as client:
         rows = await _request(client, "GET", "workflow_requests", params=params)
@@ -140,7 +140,7 @@ async def get_workflow(request_id: str, user: InternalUser) -> dict[str, Any]:
         if not rows:
             raise HTTPException(status_code=404, detail="Workflow tidak ditemukan.")
         request = rows[0]
-        if user.role not in {"manager", "admin"} and str(request.get("requested_by")) != user.entity_id:
+        if not (has_capability(user, "oas.workflows.approve") or has_capability(user, "oas.activity_logs.view")) and str(request.get("requested_by")) != user.entity_id:
             raise HTTPException(status_code=403, detail="Workflow bukan milik Anda.")
         approvals = await _request(client, "GET", "workflow_approvals", params={"request_id": f"eq.{request_id}", "select": "*"})
         history = await _request(client, "GET", "workflow_status_history", params={"request_id": f"eq.{request_id}", "order": "created_at.asc"})
@@ -148,8 +148,8 @@ async def get_workflow(request_id: str, user: InternalUser) -> dict[str, Any]:
 
 
 async def decide_workflow(request_id: str, decision: str, payload: WorkflowDecisionInput, user: InternalUser) -> dict[str, Any]:
-    if user.role not in {"manager", "admin"}:
-        raise HTTPException(status_code=403, detail="Hanya manager atau admin yang dapat memproses approval.")
+    if not has_capability(user, "oas.workflows.approve"):
+        raise HTTPException(status_code=403, detail="Akun tidak memiliki izin untuk memproses approval.")
     async with httpx.AsyncClient(timeout=20) as client:
         requests = await _request(client, "GET", "workflow_requests", params={"request_id": f"eq.{request_id}", "select": "*"})
         if not requests:

@@ -15,8 +15,8 @@ function displayValue(value: unknown) {
 }
 
 export default function DssRunDetailPage() {
-  const { runId } = useParams(); const { session, profile } = useAuth(); const [run, setRun] = useState<DssRun | null>(null)
-  const canDecide = profile?.role === "admin" || profile?.role === "manager"
+  const { runId } = useParams(); const { session, can } = useAuth(); const [run, setRun] = useState<DssRun | null>(null)
+  const canDecide = can("dss.decide")
   async function load() { if (!session || !runId) return; try { setRun(await getDssRun(session.access_token, runId)) } catch (error) { toast.error(error instanceof Error ? error.message : "Run DSS gagal dimuat.") } }
   useEffect(() => { void load() }, [session, runId])
   async function decide(id: string, decision: "accepted" | "rejected") { if (!session) return; const note = window.prompt(decision === "rejected" ? "Alasan penolakan wajib diisi:" : "Catatan keputusan (opsional):", "") ?? ""; if (decision === "rejected" && !note.trim()) return; try { await decideDssResult(session.access_token, id, decision, note || null); toast.success("Keputusan tersimpan."); await load() } catch (error) { toast.error(error instanceof Error ? error.message : "Keputusan gagal disimpan.") } }

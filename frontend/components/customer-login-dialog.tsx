@@ -1,6 +1,14 @@
 import { useNavigate } from "react-router"
+import { ShoppingBagIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 type CustomerLoginDialogProps = {
   open: boolean
@@ -8,8 +16,45 @@ type CustomerLoginDialogProps = {
   onClose: () => void
 }
 
-export function CustomerLoginDialog({ open, from, onClose }: CustomerLoginDialogProps) {
+export function CustomerLoginDialog({
+  open,
+  from,
+  onClose,
+}: CustomerLoginDialogProps) {
   const navigate = useNavigate()
-  if (!open) return null
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="customer-login-title"><Card className="w-full max-w-md"><CardHeader><CardTitle id="customer-login-title">Login diperlukan</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">Silakan login terlebih dahulu untuk menggunakan cart.</p></CardContent><CardFooter className="justify-end gap-2"><Button variant="ghost" onClick={onClose}>Batal</Button><Button variant="outline" onClick={() => navigate("/signup", { state: { from } })}>Daftar</Button><Button onClick={() => navigate("/login", { state: { from } })}>Login</Button></CardFooter></Card></div>
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader className="items-center text-center">
+          <div className="mb-1 flex size-11 items-center justify-center rounded-full bg-muted text-foreground">
+            <ShoppingBagIcon className="size-5" />
+          </div>
+          <DialogTitle>Masuk untuk Melanjutkan</DialogTitle>
+          <DialogDescription>
+            Masuk atau daftar sebagai customer untuk menyimpan keranjang dan melanjutkan checkout.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              onClose()
+              navigate("/signup", { state: { from } })
+            }}
+          >
+            Daftar Akun
+          </Button>
+          <Button
+            onClick={() => {
+              onClose()
+              navigate("/login", { state: { from } })
+            }}
+          >
+            Masuk Sekarang
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }

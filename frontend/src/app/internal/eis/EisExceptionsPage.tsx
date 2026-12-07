@@ -10,10 +10,13 @@ import {
   updateEisExceptionStatus,
 } from "../../../../lib/eis-api"
 import type { EisExceptionItem } from "../../../../lib/eis-types"
+import { formatSeverityLabel, formatStatusLabel, formatTableSourceLabel } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 export default function EisExceptionsPage() {
-  const { session } = useAuth()
+  const { session, can } = useAuth()
+  const canManageExceptions = can("eis.exception.manage")
+  const canManageDecisions = can("eis.decision.manage")
   const navigate = useNavigate()
   const [statusFilter, setStatusFilter] = useState("")
   const [severityFilter, setSeverityFilter] = useState("")
@@ -126,9 +129,11 @@ export default function EisExceptionsPage() {
               <option value="dismissed">Dismissed</option>
             </select>
           </div>
-          <Button type="button" onClick={() => void handleScan()} disabled={scanning} className="min-h-10">
-            {scanning ? "Memindai..." : "Jalankan Deteksi Exception"}
-          </Button>
+          {canManageExceptions && (
+            <Button type="button" onClick={() => void handleScan()} disabled={scanning} className="min-h-10">
+              {scanning ? "Memindai..." : "Jalankan Deteksi Exception"}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -156,11 +161,13 @@ export default function EisExceptionsPage() {
         <Card>
           <CardContent className="grid gap-3 p-8 text-center text-sm text-muted-foreground">
             <p>Belum ada temuan exception yang cocok dengan filter saat ini.</p>
-            <div className="flex justify-center">
-              <Button type="button" variant="outline" onClick={() => void handleScan()}>
-                Pindai Penyimpangan Sekarang
-              </Button>
-            </div>
+            {canManageExceptions && (
+              <div className="flex justify-center">
+                <Button type="button" variant="outline" onClick={() => void handleScan()}>
+                  Pindai Penyimpangan Sekarang
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -172,12 +179,12 @@ export default function EisExceptionsPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={exc.severity === "critical" ? "destructive" : "secondary"}>
-                        {exc.severity}
+                        {formatSeverityLabel(exc.severity)}
                       </Badge>
-                      <Badge variant="outline">{exc.status}</Badge>
+                      <Badge variant="outline">{formatStatusLabel(exc.status)}</Badge>
                       {exc.reference_table && (
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {exc.reference_table}
+                        <span className="text-xs text-muted-foreground">
+                          {formatTableSourceLabel(exc.reference_table)}
                         </span>
                       )}
                     </div>
@@ -191,7 +198,7 @@ export default function EisExceptionsPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                   <div className="flex flex-wrap gap-2">
-                    {exc.status === "open" && (
+                    {canManageExceptions && exc.status === "open" && (
                       <Button
                         type="button"
                         size="sm"
@@ -201,7 +208,7 @@ export default function EisExceptionsPage() {
                         Acknowledge
                       </Button>
                     )}
-                    {exc.status !== "resolved" && (
+                    {canManageExceptions && exc.status !== "resolved" && (
                       <Button
                         type="button"
                         size="sm"
@@ -210,7 +217,7 @@ export default function EisExceptionsPage() {
                         Tandai Selesai (Resolve)
                       </Button>
                     )}
-                    {exc.status !== "dismissed" && (
+                    {canManageExceptions && exc.status !== "dismissed" && (
                       <Button
                         type="button"
                         size="sm"
@@ -234,18 +241,20 @@ export default function EisExceptionsPage() {
                         Diagnosa di Sistem Pakar
                       </Button>
                     </Link>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        navigate(
-                          `/internal/eis/decisions?ref_table=eis_toko_jam.exceptions&ref_id=${exc.exception_id}&title=${encodeURIComponent(`Tindak Lanjut: ${exc.title}`)}`
-                        )
-                      }
-                    >
-                      Catat ke Decision Log
-                    </Button>
+                    {canManageDecisions && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          navigate(
+                            `/internal/eis/decisions?ref_table=eis_toko_jam.exceptions&ref_id=${exc.exception_id}&title=${encodeURIComponent(`Tindak Lanjut: ${exc.title}`)}`
+                          )
+                        }
+                      >
+                        Catat ke Decision Log
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardContent>

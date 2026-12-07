@@ -2,23 +2,15 @@ from typing import Any
 
 import httpx
 
-from config import SUPABASE_SECRET_KEY, SUPABASE_URL
+from core.config import SCHEMA_EIS
+from core.db import db_headers, db_request, db_upsert, resolve_schema
 
-EIS_SCHEMA = "eis_toko_jam"
-OLTP_SCHEMA = "toko_jam"
+EIS_SCHEMA = SCHEMA_EIS
+OLTP_SCHEMA = "__AUTO_RESOLVE__"
 
 
 def headers(schema: str = EIS_SCHEMA, prefer: str | None = None) -> dict[str, str]:
-    result = {
-        "apikey": SUPABASE_SECRET_KEY,
-        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
-        "Accept-Profile": schema,
-        "Content-Profile": schema,
-        "Content-Type": "application/json",
-    }
-    if prefer:
-        result["Prefer"] = prefer
-    return result
+    return db_headers(schema=schema, prefer=prefer)
 
 
 async def request(
@@ -31,21 +23,16 @@ async def request(
     body: Any = None,
     prefer: str | None = None,
 ) -> list[dict[str, Any]]:
-    response = await client.request(
+    target_schema = resolve_schema(table) if schema == OLTP_SCHEMA else schema
+    return await db_request(
+        client,
         method,
-        f"{SUPABASE_URL}/rest/v1/{table}",
-        headers=headers(schema=schema, prefer=prefer),
+        table,
+        schema=target_schema,
         params=params,
-        json=body,
+        body=body,
+        prefer=prefer,
     )
-    if response.status_code >= 400:
-        raise RuntimeError(
-            f"Supabase [{schema}.{table}] error {response.status_code}: {response.text[:350]}"
-        )
-    if response.status_code == 204 or not response.text.strip():
-        return []
-    data = response.json()
-    return data if isinstance(data, list) else [data]
 
 
 async def upsert_rows(
@@ -57,19 +44,12 @@ async def upsert_rows(
     schema: str = EIS_SCHEMA,
     chunk_size: int = 200,
 ) -> int:
-    if not rows:
-        return 0
-    total = 0
-    for start in range(0, len(rows), chunk_size):
-        chunk = rows[start : start + chunk_size]
-        await request(
-            client,
-            "POST",
-            table,
-            schema=schema,
-            params={"on_conflict": on_conflict},
-            body=chunk,
-            prefer="resolution=merge-duplicates,return=minimal",
-        )
-        total += len(chunk)
-    return total
+    target_schema = resolve_schema(table) if schema == OLTP_SCHEMA else schema
+    return await db_upsert(
+        client,
+        table,
+        rows,
+        on_conflict=on_conflict,
+        schema=target_schema,
+        chunk_size=chunk_size,
+    )

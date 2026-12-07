@@ -14,6 +14,7 @@ import { ChartTooltip } from "../../../components/charts/tooltip/chart-tooltip"
 import { useAuth } from "../../../auth/AuthContext"
 import { getEisOverview, syncEisEtl } from "../../../../lib/eis-api"
 import type { EisOverviewResponse } from "../../../../lib/eis-types"
+import { formatPriorityLabel, formatSeverityLabel, formatStatusLabel, formatTitleCase } from "../../../../lib/formatters"
 import { toast } from "sonner"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
@@ -22,7 +23,8 @@ const today = new Date()
 const defaultFrom = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000)
 
 export default function EisOverviewPage() {
-  const { session } = useAuth()
+  const { session, can } = useAuth()
+  const canSyncEtl = can("eis.etl.run")
   const [dateFrom, setDateFrom] = useState(isoDate(defaultFrom))
   const [dateTo, setDateTo] = useState(isoDate(today))
   const [channel, setChannel] = useState("")
@@ -96,7 +98,7 @@ export default function EisOverviewPage() {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
         <div className="max-w-2xl">
           <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            EIS / Executive Information System (eis_toko_jam)
+            EIS / Executive Information System
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">
             Executive Command Center
@@ -108,7 +110,7 @@ export default function EisOverviewPage() {
           <p className="mt-2 font-mono text-xs text-muted-foreground">
             Sinkronisasi ETL terakhir:{" "}
             {data?.last_etl?.finished_at
-              ? `${new Date(data.last_etl.finished_at).toLocaleString("id-ID")} (${data.last_etl.status})`
+              ? `${new Date(data.last_etl.finished_at).toLocaleString("id-ID")} (${formatStatusLabel(data.last_etl.status)})`
               : "Belum pernah disinkronkan"}
           </p>
         </div>
@@ -156,9 +158,11 @@ export default function EisOverviewPage() {
           <Button type="button" variant="outline" onClick={() => void load()} disabled={loading} className="min-h-10">
             Terapkan
           </Button>
-          <Button type="button" onClick={() => void handleSync()} disabled={syncing} className="min-h-10">
-            {syncing ? "Menyinkronkan ETL..." : "Sinkronkan Data EIS"}
-          </Button>
+          {canSyncEtl && (
+            <Button type="button" onClick={() => void handleSync()} disabled={syncing} className="min-h-10">
+              {syncing ? "Menyinkronkan ETL..." : "Sinkronkan Data EIS"}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -268,8 +272,14 @@ export default function EisOverviewPage() {
               <CardContent>
                 {dailySeries.length === 0 ? (
                   <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-                    Belum ada fakta penjualan pada periode ini. Klik tombol{" "}
-                    <strong className="text-foreground">Sinkronkan Data EIS</strong> di atas untuk menarik data dari MIS.
+                    {canSyncEtl ? (
+                      <>
+                        Belum ada fakta penjualan pada periode ini. Klik tombol{" "}
+                        <strong className="text-foreground">Sinkronkan Data EIS</strong> di atas untuk menarik data dari MIS.
+                      </>
+                    ) : (
+                      "Belum ada fakta penjualan pada periode ini."
+                    )}
                   </div>
                 ) : (
                   <LineChart data={dailySeries} xDataKey="date" className="min-h-72">
@@ -322,9 +332,9 @@ export default function EisOverviewPage() {
                     <div key={exc.exception_id} className="rounded-md border p-3 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <Badge variant={exc.severity === "critical" ? "destructive" : "outline"}>
-                          {exc.severity}
+                          {formatSeverityLabel(exc.severity)}
                         </Badge>
-                        <span className="font-mono text-[11px] text-muted-foreground">{exc.status}</span>
+                        <span className="text-[11px] text-muted-foreground">{formatStatusLabel(exc.status)}</span>
                       </div>
                       <p className="mt-1.5 font-medium text-foreground">{exc.title}</p>
                       <p className="mt-0.5 text-muted-foreground">{exc.description}</p>
@@ -350,9 +360,9 @@ export default function EisOverviewPage() {
                   data!.active_decisions.map((dec) => (
                     <div key={dec.decision_id} className="rounded-md border p-3 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <Badge variant="secondary">{dec.prioritas}</Badge>
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          {dec.due_date ? `Tenggat: ${dec.due_date}` : dec.status}
+                        <Badge variant="secondary">{formatPriorityLabel(dec.prioritas)}</Badge>
+                        <span className="text-[11px] text-muted-foreground">
+                          {dec.due_date ? `Tenggat: ${dec.due_date}` : formatStatusLabel(dec.status)}
                         </span>
                       </div>
                       <p className="mt-1.5 font-medium text-foreground">{dec.judul}</p>
@@ -375,7 +385,7 @@ export default function EisOverviewPage() {
                   ) : (
                     data!.fulfillment_mix.map((f) => (
                       <div key={f.method} className="flex justify-between rounded border px-2.5 py-1.5">
-                        <span className="capitalize">{f.method}</span>
+                        <span>{formatTitleCase(f.method)}</span>
                         <span className="font-mono font-semibold">{f.count} pesanan</span>
                       </div>
                     ))
