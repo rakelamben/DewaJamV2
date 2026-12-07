@@ -329,6 +329,10 @@ async def confirm_marketplace_payment(transaction_id: str, credentials: HTTPAuth
             reference_id=transaction_id,
             target_roles=["staf_gudang", "staf_operasional"],
         )
+        from datetime import date as date_cls
+        from mis_sync import _wib_date_str, sync_mis_for_date_best_effort
+        tx_wib = _wib_date_str(transaction.get("tanggal_transaksi"))
+        await sync_mis_for_date_best_effort(date_cls.fromisoformat(tx_wib) if tx_wib else None)
         return await get_customer_order(transaction_id, credentials)
 
 

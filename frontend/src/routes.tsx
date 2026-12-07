@@ -22,13 +22,18 @@ import DashboardPage from "./app/internal/DashboardPage"
 import SalesReportPage from "./app/internal/SalesReportPage"
 import ProfitabilityReportPage from "./app/internal/ProfitabilityReportPage"
 import InventoryReportPage from "./app/internal/InventoryReportPage"
+import OperationsKmsReportPage from "./app/internal/OperationsKmsReportPage"
 import KpiManagementPage from "./app/internal/KpiManagementPage"
 // TPS
 import POSpage from "./app/internal/POSPage"
 import SalesDailyPage from "./app/internal/SalesDailyPage"
 import WarehousePage from "./app/internal/WarehousePage"
+import BranchReplenishmentPage from "./app/internal/BranchReplenishmentPage"
+import SupplierPurchasesPage from "./app/internal/SupplierPurchasesPage"
+import FulfillmentPage from "./app/internal/FulfillmentPage"
 import MasterdataProductsPage from "./app/internal/MasterdataProductsPage"
 import MasterdataStoresPage from "./app/internal/MasterdataStoresPage"
+import MasterdataSuppliersPage from "./app/internal/MasterdataSuppliersPage"
 // OAS
 import NotificationsPage from "./app/internal/NotificationsPage"
 import ActivityLogsPage from "./app/internal/ActivityLogsPage"
@@ -56,6 +61,10 @@ import EisAnalyticsPage from "./app/internal/eis/EisAnalyticsPage"
 import EisExceptionsPage from "./app/internal/eis/EisExceptionsPage"
 import EisPlanningPage from "./app/internal/eis/EisPlanningPage"
 import EisDecisionsPage from "./app/internal/eis/EisDecisionsPage"
+// System Admin
+import AdminConsolePage from "./app/internal/admin/AdminConsolePage"
+import AdminUsersPage from "./app/internal/admin/AdminUsersPage"
+import AdminRbacPage from "./app/internal/admin/AdminRbacPage"
 
 const guard = (capability: string, element: React.ReactNode) => (
   <CapabilityGuard capability={capability}>{element}</CapabilityGuard>
@@ -104,6 +113,7 @@ export default function AppRoutes() {
           <Route path="sales" element={guard("mis.sales.view", <SalesReportPage />)} />
           <Route path="profitability" element={guard("mis.profitability.view", <ProfitabilityReportPage />)} />
           <Route path="inventory" element={guard("mis.inventory.view", <InventoryReportPage />)} />
+          <Route path="operations" element={guard("mis.dashboard.view", <OperationsKmsReportPage />)} />
           <Route path="kpi" element={guard("mis.kpi.view", <KpiManagementPage />)} />
         </Route>
 
@@ -113,8 +123,12 @@ export default function AppRoutes() {
           <Route path="pos" element={guard("tps.pos.access", <POSpage />)} />
           <Route path="pos/sales" element={guard("tps.pos.view", <SalesDailyPage />)} />
           <Route path="warehouse" element={guard("tps.warehouse.view", <WarehousePage />)} />
+          <Route path="replenishment" element={guard("tps.replenishment.view", <BranchReplenishmentPage />)} />
+          <Route path="purchases" element={guard("tps.purchases.view", <SupplierPurchasesPage />)} />
+          <Route path="fulfillments" element={guard("tps.fulfillment.view", <FulfillmentPage />)} />
           <Route path="products" element={guard("tps.products.manage", <MasterdataProductsPage />)} />
           <Route path="stores" element={guard("tps.stores.manage", <MasterdataStoresPage />)} />
+          <Route path="suppliers" element={guard("tps.suppliers.manage", <MasterdataSuppliersPage />)} />
         </Route>
 
         {/* OAS */}
@@ -159,6 +173,13 @@ export default function AppRoutes() {
           <Route path="exceptions" element={guard("eis.view", <EisExceptionsPage />)} />
           <Route path="planning" element={guard("eis.view", <EisPlanningPage />)} />
           <Route path="decisions" element={guard("eis.view", <EisDecisionsPage />)} />
+        </Route>
+
+        {/* System Admin */}
+        <Route path="admin">
+          <Route index element={guard("core.system.manage", <AdminConsolePage />)} />
+          <Route path="users" element={guard("core.users.manage", <AdminUsersPage />)} />
+          <Route path="rbac" element={guard("core.system.manage", <AdminRbacPage />)} />
         </Route>
       </Route>
     </Routes>

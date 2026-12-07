@@ -41,9 +41,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "cn"
 import {
   formatDocumentTypeLabel,
   formatStatusLabel,
+  getDocumentTypeBadgeClass,
+  getStatusBadgeClass,
 } from "../../../lib/formatters"
 import {
   createInternalDocument,
@@ -299,10 +302,22 @@ export default function DocumentsPage() {
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium">{document.judul}</p>
-                      <Badge variant="outline">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "font-medium",
+                          getDocumentTypeBadgeClass(document.tipe_dokumen)
+                        )}
+                      >
                         {formatDocumentTypeLabel(document.tipe_dokumen)}
                       </Badge>
-                      <Badge variant="secondary">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "font-medium",
+                          getStatusBadgeClass(document.status)
+                        )}
+                      >
                         {formatStatusLabel(document.status)}
                       </Badge>
                     </div>

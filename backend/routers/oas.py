@@ -38,8 +38,18 @@ from workflow import (
     WorkflowDecisionInput,
     create_workflow,
     decide_workflow,
+    fulfill_workflow,
     get_workflow,
     list_workflows,
+)
+from shifts import (
+    ShiftCreateInput,
+    ShiftUpdateInput,
+    check_in_shift,
+    create_shift,
+    delete_shift,
+    list_shifts,
+    update_shift,
 )
 
 router = APIRouter(prefix="/api/oas", tags=["OAS"])
@@ -205,6 +215,15 @@ async def reject_internal_workflow(
     return await decide_workflow(request_id, "reject", payload, current_user)
 
 
+@router.post("/workflows/{request_id}/fulfill")
+async def fulfill_internal_workflow(
+    request_id: str,
+    payload: WorkflowDecisionInput,
+    current_user: InternalUser = Depends(require_capability("tps.warehouse.create")),
+):
+    return await fulfill_workflow(request_id, payload, current_user)
+
+
 # --- Correspondence & Dispositions ---
 @router.get("/correspondence")
 async def read_internal_correspondence(
@@ -273,3 +292,48 @@ async def edit_internal_disposition(
     current_user: InternalUser = Depends(require_capability("oas.correspondence.disposition")),
 ):
     return await update_disposition(disposition_id, payload, current_user)
+
+
+# --- Staff Shifts & Attendance ---
+@router.get("/shifts")
+async def read_internal_shifts(
+    date_from: str | None = None,
+    date_to: str | None = None,
+    personnel_id: str | None = None,
+    status: str | None = None,
+    current_user: InternalUser = Depends(require_capability("oas.shifts.view")),
+):
+    return await list_shifts(current_user, date_from, date_to, personnel_id, status)
+
+
+@router.post("/shifts", status_code=201)
+async def add_internal_shift(
+    payload: ShiftCreateInput,
+    current_user: InternalUser = Depends(require_capability("oas.shifts.manage")),
+):
+    return await create_shift(payload, current_user)
+
+
+@router.patch("/shifts/{shift_id}")
+async def edit_internal_shift(
+    shift_id: str,
+    payload: ShiftUpdateInput,
+    current_user: InternalUser = Depends(require_capability("oas.shifts.manage")),
+):
+    return await update_shift(shift_id, payload, current_user)
+
+
+@router.post("/shifts/{shift_id}/check-in")
+async def checkin_internal_shift(
+    shift_id: str,
+    current_user: InternalUser = Depends(require_capability("oas.shifts.view")),
+):
+    return await check_in_shift(shift_id, current_user)
+
+
+@router.delete("/shifts/{shift_id}")
+async def remove_internal_shift(
+    shift_id: str,
+    current_user: InternalUser = Depends(require_capability("oas.shifts.manage")),
+):
+    return await delete_shift(shift_id, current_user)

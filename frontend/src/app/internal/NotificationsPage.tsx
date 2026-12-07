@@ -20,7 +20,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "cn"
-import { formatSeverityLabel } from "../../../lib/formatters"
+import {
+  formatSeverityLabel,
+  getSeverityBadgeClass,
+} from "../../../lib/formatters"
 import {
   getInternalNotifications,
   markAllInternalNotificationsRead,
@@ -48,15 +51,6 @@ function resolveTargetLink(
     return { to: "/internal/tps/warehouse", label: "Buka Warehouse" }
   }
   return null
-}
-
-function severityBadgeVariant(
-  severity: InternalNotification["severity"]
-): "default" | "secondary" | "destructive" | "outline" {
-  if (severity === "critical") return "destructive"
-  if (severity === "warning") return "default"
-  if (severity === "success") return "secondary"
-  return "outline"
 }
 
 export default function NotificationsPage() {
@@ -268,7 +262,13 @@ export default function NotificationsPage() {
                         {item.message}
                       </p>
                     </div>
-                    <Badge variant={severityBadgeVariant(item.severity)}>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "font-medium",
+                        getSeverityBadgeClass(item.severity)
+                      )}
+                    >
                       {formatSeverityLabel(item.severity)}
                     </Badge>
                   </div>

@@ -99,12 +99,19 @@ class TestEisAnalytics(unittest.TestCase):
             inventory_snapshots=[{"product_id": "p1", "product_name": "Watch A", "stock_quantity": 0, "reorder_point": 5}],
             product_facts=[{"product_id": "p2", "product_name": "Watch B", "revenue": 1000, "total_cost": 1500, "profit": -500}],
             sales_facts=[{"transaction_count": 8, "cancelled_transaction_count": 2}],
-            pending_workflows=[{"request_id": "wf1", "title": "Adjust Stok", "current_status": "pending", "created_at": "2026-11-20T00:00:00Z"}],
+            pending_workflows=[
+                {"request_id": "wf1", "title": "Adjust Stok", "tipe_request": "stock_adjustment", "current_status": "pending", "created_at": "2026-11-20T00:00:00Z"},
+                {"request_id": "wf2", "title": "Suplai Cabang", "tipe_request": "branch_replenishment", "current_status": "pending", "created_at": "2026-11-20T00:00:00Z"},
+            ],
             supplier_purchases=[{"purchase_id": "po1", "no_po": "PO-99", "status": "dipesan", "tanggal_estimasi_terima": "2026-11-18"}],
             as_of_date=date(2026, 11, 26),
         )
         self.assertEqual(len(cands), 5)
         self.assertEqual(len({c["dedupe_key"] for c in cands}), 5)
+        ref_tables = {c["reference_table"] for c in cands}
+        self.assertIn("tps_toko_jam.products", ref_tables)
+        self.assertIn("oas_toko_jam.workflow_requests", ref_tables)
+        self.assertIn("tps_toko_jam.supplier_purchases", ref_tables)
 
 
 if __name__ == "__main__":

@@ -25,12 +25,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import {
   InputGroup,
   InputGroupAddon,
@@ -40,6 +35,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
+import { formatStatusLabel, getStatusBadgeClass } from "../../../lib/formatters"
 import {
   approveWorkflow,
   getWorkflows,
@@ -48,14 +45,6 @@ import {
 } from "../../../lib/api"
 import { useAuth } from "../../auth/AuthContext"
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Menunggu",
-  approved: "Disetujui",
-  executed: "Selesai",
-  rejected: "Ditolak",
-  failed: "Gagal",
-}
-
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   stock_adjustment: "Penyesuaian Stok",
   stock_damaged: "Barang Rusak",
@@ -63,12 +52,15 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   stock_return_out: "Retur Keluar",
 }
 
-function statusBadgeVariant(
-  status: string
-): "default" | "secondary" | "destructive" | "outline" {
-  if (status === "rejected" || status === "failed") return "destructive"
-  if (status === "executed" || status === "approved") return "secondary"
-  return "outline"
+const REQUEST_TYPE_BADGE_CLASSES: Record<string, string> = {
+  stock_adjustment:
+    "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  stock_damaged:
+    "border-rose-500/35 bg-rose-500/15 text-rose-800 dark:text-rose-300",
+  stock_return_in:
+    "border-violet-500/35 bg-violet-500/15 text-violet-800 dark:text-violet-300",
+  stock_return_out:
+    "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-300",
 }
 
 export default function WorkflowsPage() {
@@ -82,20 +74,19 @@ export default function WorkflowsPage() {
   >("all")
   const [search, setSearch] = useState("")
 
-  // Decision dialog (replaces window.prompt)
   const [decisionTarget, setDecisionTarget] = useState<{
     item: StockWorkflow
     mode: "approve" | "reject"
   } | null>(null)
   const [decisionNote, setDecisionNote] = useState("")
-  const [noteTouched, setNoteTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
     if (!session?.access_token) return
     setLoading(true)
     try {
-      setItems(await getWorkflows(session.access_token))
+      const wfRows = await getWorkflows(session.access_token)
+      setItems(wfRows)
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Workflow gagal dimuat."
@@ -109,8 +100,29 @@ export default function WorkflowsPage() {
     void load()
   }, [load])
 
+  const counts = useMemo(() => {
+    let pending = 0
+    let completed = 0
+    let rejected = 0
+    for (const item of items) {
+      if (item.current_status === "pending") pending += 1
+      else if (
+        item.current_status === "approved" ||
+        item.current_status === "executed"
+      ) {
+        completed += 1
+      } else if (
+        item.current_status === "rejected" ||
+        item.current_status === "failed"
+      ) {
+        rejected += 1
+      }
+    }
+    return { total: items.length, pending, completed, rejected }
+  }, [items])
+
   const filteredItems = useMemo(() => {
-    const q = search.toLowerCase().trim()
+    const keyword = search.trim().toLowerCase()
     return items.filter((item) => {
       if (statusFilter === "pending" && item.current_status !== "pending") {
         return false
@@ -129,307 +141,356 @@ export default function WorkflowsPage() {
       ) {
         return false
       }
-      if (!q) return true
-      const productName = String(item.metadata?.product_name ?? "")
-      return [item.tipe_request, item.deskripsi, productName, item.reference_id].some(
-        (field) => field?.toLowerCase().includes(q)
-      )
+      if (!keyword) return true
+      const metadata = (item.metadata ?? {}) as Record<string, unknown>
+      const haystack = `${item.title ?? ""} ${item.deskripsi ?? ""} ${
+        metadata.product_name ?? ""
+      } ${REQUEST_TYPE_LABELS[item.tipe_request] ?? item.tipe_request}`.toLowerCase()
+      return haystack.includes(keyword)
     })
   }, [items, statusFilter, search])
 
   function openDecision(item: StockWorkflow, mode: "approve" | "reject") {
     setDecisionTarget({ item, mode })
     setDecisionNote("")
-    setNoteTouched(false)
   }
 
-  async function submitDecision(event: FormEvent) {
+  async function handleDecisionSubmit(event: FormEvent) {
     event.preventDefault()
-    setNoteTouched(true)
     if (!session?.access_token || !decisionTarget) return
     const { item, mode } = decisionTarget
-    const trimmed = decisionNote.trim()
-    if (mode === "reject" && !trimmed) return
-
+    if (mode === "reject" && !decisionNote.trim()) {
+      toast.error("Alasan penolakan wajib diisi.")
+      return
+    }
     setSubmitting(true)
     try {
       if (mode === "approve") {
         await approveWorkflow(
           session.access_token,
           item.request_id,
-          trimmed || undefined
+          decisionNote.trim() || undefined
         )
-        toast.success("Workflow disetujui dan diproses.")
+        toast.success("Pengajuan mutasi stok disetujui dan dieksekusi.")
       } else {
-        await rejectWorkflow(session.access_token, item.request_id, trimmed)
-        toast.success("Workflow ditolak.")
+        await rejectWorkflow(
+          session.access_token,
+          item.request_id,
+          decisionNote.trim()
+        )
+        toast.success("Pengajuan mutasi stok ditolak.")
       }
       setDecisionTarget(null)
+      setDecisionNote("")
       await load()
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Workflow gagal diproses."
+        error instanceof Error ? error.message : "Aksi workflow gagal diproses."
       )
     } finally {
       setSubmitting(false)
     }
   }
 
-  const isRejectInvalid =
-    decisionTarget?.mode === "reject" && noteTouched && !decisionNote.trim()
-
   return (
-    <main className="flex flex-col gap-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <main className="grid gap-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Workflow Approval
           </h1>
           <p className="text-sm text-muted-foreground">
-            Kontrol pengajuan adjustment, barang rusak, dan retur stok.
+            Persetujuan penyesuaian stok, barang rusak, retur masuk, dan retur
+            keluar dari gudang.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10 px-4"
-          onClick={() => void load()}
-          disabled={loading}
-        >
+        <Button variant="outline" onClick={() => void load()} disabled={loading}>
           <RefreshCwIcon
             data-icon="inline-start"
-            className={loading ? "animate-spin" : undefined}
+            className={cn(loading && "animate-spin")}
           />
           Refresh
         </Button>
       </div>
 
       <Card>
-        <CardHeader className="flex flex-col gap-4">
+        <CardHeader className="gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2">
-              <span>Daftar Request Workflow</span>
+            <div className="flex items-center gap-2">
+              <CardTitle>Daftar Request Approval</CardTitle>
               <Badge variant="secondary" className="tabular-nums">
                 {filteredItems.length}
               </Badge>
-            </CardTitle>
-
-            <div className="w-full sm:w-72">
-              <InputGroup className="h-10">
-                <InputGroupAddon align="inline-start">
-                  <SearchIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Cari produk, tipe, atau alasan..."
-                  aria-label="Cari workflow"
-                />
-                {search && (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      size="icon-sm"
-                      aria-label="Bersihkan pencarian"
-                      onClick={() => setSearch("")}
-                    >
-                      <XIcon />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                )}
-              </InputGroup>
             </div>
+            <InputGroup className="w-full sm:w-72">
+              <InputGroupAddon>
+                <SearchIcon className="size-4 text-muted-foreground" />
+              </InputGroupAddon>
+              <InputGroupInput
+                placeholder="Cari produk, tipe mutasi, atau alasan..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {search && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Hapus pencarian"
+                    onClick={() => setSearch("")}
+                  >
+                    <XIcon />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
           </div>
 
           <ToggleGroup
             value={[statusFilter]}
             onValueChange={(values) => {
-              const next = values.find((v) => v !== statusFilter) ?? values[0]
-              if (next) setStatusFilter(next as typeof statusFilter)
+              const next = values[0] as
+                | "all"
+                | "pending"
+                | "completed"
+                | "rejected"
+                | undefined
+              if (next) setStatusFilter(next)
             }}
             variant="outline"
-            className="flex flex-wrap gap-1.5"
+            className="flex-wrap justify-start"
           >
-            <ToggleGroupItem value="all" className="h-9 px-3.5 text-sm">
-              Semua
+            <ToggleGroupItem value="all">Semua ({counts.total})</ToggleGroupItem>
+            <ToggleGroupItem value="pending">
+              Menunggu ({counts.pending})
             </ToggleGroupItem>
-            <ToggleGroupItem value="pending" className="h-9 px-3.5 text-sm">
-              Menunggu
+            <ToggleGroupItem value="completed">
+              Disetujui / Selesai ({counts.completed})
             </ToggleGroupItem>
-            <ToggleGroupItem value="completed" className="h-9 px-3.5 text-sm">
-              Disetujui / Selesai
-            </ToggleGroupItem>
-            <ToggleGroupItem value="rejected" className="h-9 px-3.5 text-sm">
-              Ditolak / Gagal
+            <ToggleGroupItem value="rejected">
+              Ditolak / Gagal ({counts.rejected})
             </ToggleGroupItem>
           </ToggleGroup>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3">
+        <CardContent>
           {loading ? (
-            <div className="flex flex-col gap-3">
-              {[1, 2, 3].map((idx) => (
-                <Skeleton key={idx} className="h-28 w-full" />
+            <div className="grid gap-3">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-24 w-full rounded-xl" />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
-            <Empty className="border-0 py-10">
+            <Empty className="border">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <GitPullRequestIcon />
                 </EmptyMedia>
-                <EmptyTitle>
-                  {search || statusFilter !== "all"
-                    ? "Workflow tidak ditemukan"
-                    : "Belum ada request workflow"}
-                </EmptyTitle>
+                <EmptyTitle>Belum ada request approval</EmptyTitle>
                 <EmptyDescription>
-                  {search || statusFilter !== "all"
-                    ? "Coba ubah filter status atau kata kunci pencarian."
-                    : "Pengajuan penyesuaian stok dari gudang akan muncul di sini."}
+                  Pengajuan penyesuaian stok, barang rusak, dan retur dari
+                  gudang akan muncul di sini.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
-            filteredItems.map((item) => {
-              const metadata = item.metadata || {}
-              const isOwnRequest = item.requested_by === profile?.entity_id
-              return (
-                <div
-                  key={item.request_id}
-                  className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+            <div className="grid gap-4">
+              {filteredItems.map((item) => {
+                const metadata = (item.metadata ?? {}) as Record<
+                  string,
+                  unknown
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex flex-col gap-1">
+                const productName = metadata.product_name
+                  ? String(metadata.product_name)
+                  : item.title || "Mutasi Stok"
+                const qtyChange =
+                  metadata.qty_change !== undefined
+                    ? Number(metadata.qty_change)
+                    : null
+                const oldStock =
+                  metadata.stok_sebelum !== undefined
+                    ? Number(metadata.stok_sebelum)
+                    : null
+                const expectedStock =
+                  metadata.stok_diharapkan !== undefined
+                    ? Number(metadata.stok_diharapkan)
+                    : null
+                const requiredApprovers = Array.isArray(
+                  metadata.required_approver_roles
+                )
+                  ? (metadata.required_approver_roles as string[])
+                  : []
+                const isEscalatedExecutive =
+                  metadata.approval_mode === "escalated_to_executive"
+                const isAutoApproved = Boolean(metadata.auto_approved)
+                const roleAllowedToApprove =
+                  requiredApprovers.length === 0 ||
+                  profile?.role === "admin" ||
+                  requiredApprovers.includes(profile?.role ?? "")
+                const canDecideThis =
+                  canApprove &&
+                  roleAllowedToApprove &&
+                  item.current_status === "pending" &&
+                  item.requested_by !== profile?.entity_id
+
+                return (
+                  <div
+                    key={item.request_id}
+                    className="grid gap-3 rounded-xl border bg-card p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">
+                        <Badge
+                          variant="outline"
+                          className={
+                            REQUEST_TYPE_BADGE_CLASSES[item.tipe_request] ??
+                            "border-border bg-muted text-muted-foreground"
+                          }
+                        >
                           {REQUEST_TYPE_LABELS[item.tipe_request] ??
                             item.tipe_request}
                         </Badge>
-                        <span className="font-medium">
-                          {String(metadata.product_name || item.reference_id)}
-                        </span>
+                        <h3 className="font-semibold">{productName}</h3>
                       </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isEscalatedExecutive && (
+                          <Badge
+                            variant="outline"
+                            className="border-violet-500/35 bg-violet-500/15 text-violet-800 dark:text-violet-300"
+                          >
+                            Eskalasi Executive/Admin
+                          </Badge>
+                        )}
+                        {isAutoApproved && (
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                          >
+                            Otomatis Disetujui
+                          </Badge>
+                        )}
+                        <Badge
+                          variant="outline"
+                          className={getStatusBadgeClass(item.current_status)}
+                        >
+                          {formatStatusLabel(item.current_status)}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {item.deskripsi && (
                       <p className="text-sm text-muted-foreground">
                         {item.deskripsi}
                       </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                      {qtyChange !== null && (
+                        <span className="tabular-nums">
+                          Perubahan:{" "}
+                          <span
+                            className={cn(
+                              "font-semibold",
+                              qtyChange < 0
+                                ? "text-destructive"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            )}
+                          >
+                            {qtyChange > 0 ? `+${qtyChange}` : qtyChange} unit
+                          </span>
+                        </span>
+                      )}
+                      {oldStock !== null && expectedStock !== null && (
+                        <span className="tabular-nums">
+                          Stok: {oldStock} → {expectedStock} unit
+                        </span>
+                      )}
+                      <span>
+                        Dibuat:{" "}
+                        {new Date(item.created_at).toLocaleString("id-ID")}
+                      </span>
                     </div>
-                    <Badge variant={statusBadgeVariant(item.current_status)}>
-                      {STATUS_LABELS[item.current_status] ?? item.current_status}
-                    </Badge>
-                  </div>
 
-                  <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-3">
-                    <span className="tabular-nums">
-                      Perubahan: {String(metadata.qty_change ?? "-")}
-                    </span>
-                    <span className="tabular-nums">
-                      Stok: {String(metadata.stok_sebelum ?? "-")} →{" "}
-                      {String(metadata.stok_diharapkan ?? "-")}
-                    </span>
-                    <span className="tabular-nums">
-                      Dibuat:{" "}
-                      {new Date(item.created_at).toLocaleString("id-ID")}
-                    </span>
-                  </div>
+                    {item.approval?.catatan && (
+                      <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          Catatan Approver:
+                        </span>{" "}
+                        {item.approval.catatan}
+                      </div>
+                    )}
 
-                  {item.approval?.catatan && (
-                    <p className="rounded bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                      Catatan approval: {item.approval.catatan}
-                    </p>
-                  )}
-
-                  {canApprove &&
-                    item.current_status === "pending" &&
-                    !isOwnRequest && (
-                      <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                    {canDecideThis && (
+                      <div className="flex flex-wrap justify-end gap-2 pt-1">
                         <Button
-                          type="button"
-                          variant="destructive"
-                          className="h-10 px-4"
+                          size="sm"
+                          variant="outline"
                           onClick={() => openDecision(item, "reject")}
                         >
                           <XIcon data-icon="inline-start" />
                           Tolak
                         </Button>
                         <Button
-                          type="button"
-                          className="h-10 px-4"
+                          size="sm"
                           onClick={() => openDecision(item, "approve")}
                         >
                           <CheckIcon data-icon="inline-start" />
-                          Setujui
+                          Setujui & Eksekusi
                         </Button>
                       </div>
                     )}
-                </div>
-              )
-            })
+                  </div>
+                )
+              })}
+            </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Approve / Reject Confirmation Dialog */}
       <Dialog
         open={Boolean(decisionTarget)}
         onOpenChange={(open) => {
-          if (!open && !submitting) setDecisionTarget(null)
+          if (!open) setDecisionTarget(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>
               {decisionTarget?.mode === "approve"
-                ? "Setujui Pengajuan Workflow?"
-                : "Tolak Pengajuan Workflow?"}
+                ? "Setujui & Eksekusi Mutasi Stok"
+                : "Tolak Pengajuan Mutasi Stok"}
             </DialogTitle>
             <DialogDescription>
-              {String(
-                decisionTarget?.item.metadata?.product_name ||
-                  decisionTarget?.item.deskripsi ||
-                  ""
-              )}
+              {decisionTarget?.mode === "approve"
+                ? "Stok produk di gudang pusat akan langsung diperbarui sesuai jumlah pengajuan."
+                : "Berikan alasan penolakan yang jelas untuk staf gudang."}
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={(event) => void submitDecision(event)}
-            className="flex flex-col gap-4"
-          >
-            <FieldGroup>
-              <Field data-invalid={isRejectInvalid ? true : undefined}>
-                <FieldLabel htmlFor="wf-decision-note">
-                  {decisionTarget?.mode === "approve"
-                    ? "Catatan approval (opsional)"
-                    : "Alasan penolakan"}
-                </FieldLabel>
-                <Textarea
-                  id="wf-decision-note"
-                  rows={3}
-                  value={decisionNote}
-                  onChange={(event) => setDecisionNote(event.target.value)}
-                  onBlur={() => setNoteTouched(true)}
-                  aria-invalid={isRejectInvalid ? true : undefined}
-                  placeholder={
-                    decisionTarget?.mode === "approve"
-                      ? "Tambahkan catatan jika perlu..."
-                      : "Jelaskan alasan penolakan pengajuan ini..."
-                  }
-                  required={decisionTarget?.mode === "reject"}
-                />
-                {isRejectInvalid && (
-                  <FieldDescription className="text-destructive">
-                    Alasan penolakan wajib diisi.
-                  </FieldDescription>
-                )}
-              </Field>
-            </FieldGroup>
+          <form onSubmit={handleDecisionSubmit} className="grid gap-4">
+            <Field>
+              <FieldLabel>
+                {decisionTarget?.mode === "reject"
+                  ? "Alasan Penolakan (wajib)"
+                  : "Catatan Persetujuan (opsional)"}
+              </FieldLabel>
+              <Textarea
+                className="min-h-24"
+                value={decisionNote}
+                onChange={(event) => setDecisionNote(event.target.value)}
+                placeholder={
+                  decisionTarget?.mode === "reject"
+                    ? "Contoh: Mohon verifikasi ulang hasil hitung rak."
+                    : "Contoh: Disetujui sesuai berita acara stock opname."
+                }
+                required={decisionTarget?.mode === "reject"}
+              />
+            </Field>
 
-            <DialogFooter className="gap-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                className="h-10"
-                disabled={submitting}
                 onClick={() => setDecisionTarget(null)}
               >
                 Batal
@@ -439,23 +500,16 @@ export default function WorkflowsPage() {
                 variant={
                   decisionTarget?.mode === "reject" ? "destructive" : "default"
                 }
-                className="h-10 px-5"
                 disabled={
                   submitting ||
                   (decisionTarget?.mode === "reject" && !decisionNote.trim())
                 }
               >
-                {decisionTarget?.mode === "approve" ? (
-                  <>
-                    <CheckIcon data-icon="inline-start" />
-                    {submitting ? "Memproses..." : "Ya, Setujui"}
-                  </>
-                ) : (
-                  <>
-                    <XIcon data-icon="inline-start" />
-                    {submitting ? "Menolak..." : "Ya, Tolak Pengajuan"}
-                  </>
-                )}
+                {submitting
+                  ? "Memproses..."
+                  : decisionTarget?.mode === "approve"
+                  ? "Ya, Setujui"
+                  : "Ya, Tolak"}
               </Button>
             </DialogFooter>
           </form>

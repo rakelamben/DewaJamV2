@@ -15,6 +15,10 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _personnel_id(user: InternalUser) -> str | None:
+    return user.entity_id if user.entity_type == "personnel" else None
+
+
 async def run_eis_etl(
     client: httpx.AsyncClient,
     user: InternalUser,
@@ -41,7 +45,7 @@ async def run_eis_etl(
                 "snapshot_date": snapshot_date.isoformat(),
                 "status": "running",
                 "summary": {},
-                "triggered_by": user.entity_id,
+                "triggered_by": _personnel_id(user),
                 "started_at": started_at,
             },
             prefer="return=minimal",
@@ -95,7 +99,7 @@ async def run_eis_etl(
                 schema=OLTP_SCHEMA,
                 params={
                     "select": "transaction_id,customer_id,tanggal_transaksi,total_harga,subtotal,shipping_fee,status,channel",
-                    "and": f"(tanggal_transaksi.gte.{date_from.isoformat()}T00:00:00Z,tanggal_transaksi.lte.{date_to.isoformat()}T23:59:59Z)",
+                    "and": f"(tanggal_transaksi.gte.{date_from.isoformat()}T00:00:00+07:00,tanggal_transaksi.lte.{date_to.isoformat()}T23:59:59+07:00)",
                     "limit": "10000",
                 },
             )

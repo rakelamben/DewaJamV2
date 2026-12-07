@@ -27,11 +27,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
 import {
   formatActionLabel,
   formatModuleLabel,
   formatRoleLabel,
   formatStatusLabel,
+  getModuleBadgeClass,
+  getRoleTone,
+  getStatusBadgeClass,
 } from "../../../lib/formatters"
 import { getActivityLogs, type ActivityLog } from "../../../lib/api"
 import { useAuth } from "../../auth/AuthContext"
@@ -201,21 +205,41 @@ export default function ActivityLogsPage() {
                         {new Date(log.created_at).toLocaleString("id-ID")}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "font-medium",
+                            getModuleBadgeClass(log.module)
+                          )}
+                        >
                           {formatModuleLabel(log.module)}
                         </Badge>
                       </TableCell>
                       <TableCell className="font-medium">
                         {formatActionLabel(log.action)}
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {log.actor_role ? formatRoleLabel(log.actor_role) : "-"}
+                      <TableCell>
+                        {log.actor_role ? (
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "font-medium",
+                              getRoleTone(log.actor_role).badge
+                            )}
+                          >
+                            {formatRoleLabel(log.actor_role)}
+                          </Badge>
+                        ) : (
+                          "-"
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge
-                          variant={
-                            log.status === "failed" ? "destructive" : "secondary"
-                          }
+                          variant="outline"
+                          className={cn(
+                            "font-medium",
+                            getStatusBadgeClass(log.status)
+                          )}
                         >
                           {formatStatusLabel(log.status)}
                         </Badge>

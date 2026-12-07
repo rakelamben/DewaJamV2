@@ -1,10 +1,61 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router"
+import {
+  ArrowLeftIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useAuth } from "../../../auth/AuthContext"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
+import {
+  formatColumnLabel,
+  formatStatusLabel,
+  formatTableSourceLabel,
+  getStatusBadgeClass,
+} from "../../../../lib/formatters"
 import { createEsRule, getEsDomainRules, updateEsRule } from "../../../../lib/es-api"
 import type {
   EsDomainCode,
@@ -14,14 +65,24 @@ import type {
   EsRuleClause,
   EsRuleRow,
 } from "../../../../lib/es-types"
-import { toast } from "sonner"
+import { useAuth } from "../../../auth/AuthContext"
 
-const operators: Array<EsRuleClause["op"]> = ["==", "!=", ">=", "<=", ">", "<", "in", "not_in"]
+const operators: Array<EsRuleClause["op"]> = [
+  "==",
+  "!=",
+  ">=",
+  "<=",
+  ">",
+  "<",
+  "in",
+  "not_in",
+]
 
 export default function EsRulesPage() {
   const { domainCode } = useParams()
   const code = (domainCode?.toUpperCase() ?? "") as EsDomainCode
   const { session, can } = useAuth()
+  const canManage = can("es.rules.manage")
 
   const [domain, setDomain] = useState<EsDomainSummary | null>(null)
   const [facts, setFacts] = useState<EsFactDefinition[]>([])
@@ -31,26 +92,32 @@ export default function EsRulesPage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  // Filters & Sheet
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "draft" | "archived"
+  >("all")
+  const [search, setSearch] = useState("")
+  const [sheetOpen, setSheetOpen] = useState(false)
+
+  // Create rule form
   const [kode, setKode] = useState("")
   const [nama, setNama] = useState("")
-  const [jenisKonklusi, setJenisKonklusi] = useState<"intermediate_fact" | "final_conclusion">(
-    "final_conclusion"
-  )
+  const [jenisKonklusi, setJenisKonklusi] = useState<
+    "intermediate_fact" | "final_conclusion"
+  >("final_conclusion")
   const [kesimpulanKode, setKesimpulanKode] = useState("")
   const [kesimpulanNilai, setKesimpulanNilai] = useState("")
   const [kesimpulanJudul, setKesimpulanJudul] = useState("")
   const [penjelasan, setPenjelasan] = useState("")
   const [cfPakar, setCfPakar] = useState("0.85")
   const [prioritas, setPrioritas] = useState("10")
-  const [selectedKnowledgeKey, setSelectedKnowledgeKey] = useState("")
+  const [selectedKnowledgeKey, setSelectedKnowledgeKey] = useState("__none__")
   const [clauses, setClauses] = useState<
     Array<{ fact: string; op: EsRuleClause["op"]; value: string; weight: string }>
   >([{ fact: "", op: "==", value: "", weight: "1" }])
 
-  const canManage = can("es.rules.manage")
-
-  async function loadRules() {
-    if (!session || !code) {
+  const loadRules = useCallback(async () => {
+    if (!session?.access_token || !code) {
       setLoading(false)
       return
     }
@@ -63,35 +130,74 @@ export default function EsRulesPage() {
       setRules(data.rules)
       setKnowledgeRefs(data.knowledge_references)
       if (data.facts.length > 0 && !clauses[0]?.fact) {
-        setClauses([{ fact: data.facts[0].kode, op: "==", value: "", weight: "1" }])
+        setClauses([
+          { fact: data.facts[0].kode, op: "==", value: "", weight: "1" },
+        ])
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Gagal memuat basis aturan domain."
+      const msg =
+        err instanceof Error ? err.message : "Gagal memuat basis aturan domain."
       setError(msg)
       toast.error(msg)
     } finally {
       setLoading(false)
     }
-  }
+  }, [session?.access_token, code])
 
   useEffect(() => {
     void loadRules()
-  }, [session, code])
+  }, [loadRules])
+
+  const filteredRules = useMemo(() => {
+    const q = search.toLowerCase().trim()
+    return rules.filter((rule) => {
+      if (statusFilter !== "all" && rule.status !== statusFilter) return false
+      if (!q) return true
+      return [
+        rule.kode,
+        rule.nama,
+        rule.kesimpulan_judul,
+        rule.penjelasan,
+      ].some((f) => f?.toLowerCase().includes(q))
+    })
+  }, [rules, statusFilter, search])
+
+  const selectedKnowledge = useMemo(() => {
+    if (!selectedKnowledgeKey || selectedKnowledgeKey === "__none__") return null
+    return (
+      knowledgeRefs.find(
+        (kr) => `${kr.table}:${kr.id}` === selectedKnowledgeKey
+      ) ?? null
+    )
+  }, [knowledgeRefs, selectedKnowledgeKey])
 
   function addClauseRow() {
     const defaultFact = facts[0]?.kode ?? ""
-    setClauses((prev) => [...prev, { fact: defaultFact, op: "==", value: "", weight: "1" }])
+    setClauses((prev) => [
+      ...prev,
+      { fact: defaultFact, op: "==", value: "", weight: "1" },
+    ])
   }
 
   function removeClauseRow(idx: number) {
-    setClauses((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev))
+    setClauses((prev) =>
+      prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev
+    )
   }
 
-  async function handleCreateRule(e: React.FormEvent) {
+  async function handleCreateRule(e: FormEvent) {
     e.preventDefault()
-    if (!session || !canManage) return
-    if (!kode.trim() || !nama.trim() || !kesimpulanKode.trim() || !kesimpulanJudul.trim() || !penjelasan.trim()) {
-      toast.error("Mohon lengkapi kode aturan, nama, kesimpulan, dan penjelasan diagnosis.")
+    if (!session?.access_token || !canManage) return
+    if (
+      !kode.trim() ||
+      !nama.trim() ||
+      !kesimpulanKode.trim() ||
+      !kesimpulanJudul.trim() ||
+      !penjelasan.trim()
+    ) {
+      toast.error(
+        "Mohon lengkapi kode aturan, nama, kesimpulan, dan penjelasan diagnosis."
+      )
       return
     }
 
@@ -125,7 +231,7 @@ export default function EsRulesPage() {
 
     let knowledgeTable: string | null = null
     let knowledgeId: string | null = null
-    if (selectedKnowledgeKey.includes(":")) {
+    if (selectedKnowledgeKey !== "__none__" && selectedKnowledgeKey.includes(":")) {
       const [tbl, kid] = selectedKnowledgeKey.split(":")
       knowledgeTable = tbl
       knowledgeId = kid
@@ -139,7 +245,8 @@ export default function EsRulesPage() {
         kondisi: parsedClauses,
         jenis_konklusi: jenisKonklusi,
         kesimpulan_kode: kesimpulanKode.trim(),
-        kesimpulan_nilai: jenisKonklusi === "intermediate_fact" ? kesimpulanNilai.trim() : null,
+        kesimpulan_nilai:
+          jenisKonklusi === "intermediate_fact" ? kesimpulanNilai.trim() : null,
         kesimpulan_judul: kesimpulanJudul.trim(),
         penjelasan: penjelasan.trim(),
         rekomendasi: {},
@@ -156,461 +263,664 @@ export default function EsRulesPage() {
       setKesimpulanNilai("")
       setKesimpulanJudul("")
       setPenjelasan("")
+      setSelectedKnowledgeKey("__none__")
+      setSheetOpen(false)
       await loadRules()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal menyimpan aturan pakar.")
+      toast.error(
+        err instanceof Error ? err.message : "Gagal menyimpan aturan pakar."
+      )
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleStatusChange(ruleId: string, nextStatus: "draft" | "active" | "archived") {
-    if (!session || !canManage) return
+  async function handleStatusChange(
+    ruleId: string,
+    nextStatus: "draft" | "active" | "archived"
+  ) {
+    if (!session?.access_token || !canManage) return
     setSaving(true)
     try {
       await updateEsRule(session.access_token, ruleId, { status: nextStatus })
-      toast.success(`Status aturan diperbarui menjadi ${nextStatus}.`)
+      toast.success(
+        `Status aturan diperbarui menjadi ${formatStatusLabel(nextStatus)}.`
+      )
       await loadRules()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gagal memperbarui status aturan.")
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui status aturan."
+      )
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <main className="grid gap-6 p-4 md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+    <main className="flex flex-col gap-6 p-4 md:p-6">
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-9 px-2.5 text-muted-foreground"
+          render={<Link to={`/internal/es/${code}`} />}
+        >
+          <ArrowLeftIcon data-icon="inline-start" />
+          Kembali ke Diagnosis {domain?.nama ?? ""}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link
-            to={`/internal/es/${code}`}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            Kembali ke Formulir Konsultasi Domain
-          </Link>
-          <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            Akuisisi Pengetahuan & Rule Base: {code}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Manajemen Aturan Pakar ({domain?.nama ?? code})
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Basis Aturan: {domain?.nama ?? code}
           </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Kelola premis IF-THEN, bobot Certainty Factor (CF Pakar), dan tautan dokumen SOP Knowledge
-            Management tanpa mengubah kode program.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Kelola aturan kondisi dan tingkat keyakinan pakar tanpa mengubah kode
+            sistem.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void loadRules()} disabled={loading}>
-          Muat Ulang Aturan
-        </Button>
-      </header>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 px-4"
+            onClick={() => void loadRules()}
+            disabled={loading}
+          >
+            <RefreshCwIcon
+              data-icon="inline-start"
+              className={loading ? "animate-spin" : undefined}
+            />
+            Refresh
+          </Button>
+          {canManage && (
+            <Button
+              type="button"
+              className="h-10 px-4"
+              onClick={() => setSheetOpen(true)}
+            >
+              <PlusIcon data-icon="inline-start" />
+              Tambah Aturan
+            </Button>
+          )}
+        </div>
+      </div>
 
       {loading ? (
-        <section aria-label="Memuat daftar aturan" className="grid gap-4">
-          <Card>
-            <CardContent className="grid gap-3 p-6">
-              <div className="h-6 w-56 animate-pulse rounded bg-muted" />
-              <div className="h-24 w-full animate-pulse rounded bg-muted" />
-            </CardContent>
-          </Card>
-        </section>
+        <div className="flex flex-col gap-3">
+          {[1, 2, 3].map((idx) => (
+            <Skeleton key={idx} className="h-32 w-full rounded-xl" />
+          ))}
+        </div>
       ) : error ? (
-        <section aria-live="polite">
-          <Card className="border-destructive/40 bg-destructive/5">
-            <CardHeader>
-              <CardTitle className="text-base text-destructive">
-                Basis Aturan Gagal Dimuat
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 text-sm">
-              <p className="text-muted-foreground">{error}</p>
-              <Button type="button" variant="outline" onClick={() => void loadRules()}>
-                Coba Lagi
-              </Button>
-            </CardContent>
-          </Card>
-        </section>
+        <Alert variant="destructive">
+          <AlertTitle>Basis Aturan Gagal Dimuat</AlertTitle>
+          <AlertDescription className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadRules()}
+            >
+              Coba Lagi
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <section className="grid content-start gap-4 lg:col-span-2" aria-label="Daftar aturan pakar">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">
-                  Daftar Rule Base ({rules.length} Aturan Terdaftar)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-3">
-                {rules.length === 0 ? (
-                  <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    Belum ada aturan pada domain ini. Tambahkan aturan baru melalui formulir di samping.
-                  </p>
-                ) : (
-                  rules.map((rule) => (
-                    <article
-                      key={rule.rule_id}
-                      className="grid gap-3 rounded-lg border bg-card p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-semibold">[{rule.kode}]</span>
-                            <Badge
-                              variant={
-                                rule.status === "active"
-                                  ? "default"
-                                  : rule.status === "draft"
-                                    ? "secondary"
-                                    : "outline"
-                              }
-                            >
-                              {rule.status}
-                            </Badge>
-                            <Badge variant="outline" className="font-mono text-[11px]">
-                              {rule.jenis_konklusi === "intermediate_fact"
-                                ? "Fakta Antara (Pass 1)"
-                                : "Konklusi Akhir"}
-                            </Badge>
-                          </div>
-                          <h2 className="mt-1 text-base font-semibold">{rule.nama}</h2>
-                        </div>
-                        <div className="text-right font-mono text-xs">
-                          <p className="font-semibold">CF Pakar: {Number(rule.cf_pakar).toFixed(2)}</p>
-                          <p className="text-muted-foreground">Prioritas: {rule.prioritas}</p>
-                        </div>
+        <Card>
+          <CardHeader className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle className="flex items-center gap-2">
+                <span>Daftar Aturan Terdaftar</span>
+                <Badge variant="secondary" className="tabular-nums">
+                  {filteredRules.length}
+                </Badge>
+              </CardTitle>
+
+              <div className="w-full sm:w-80">
+                <InputGroup className="h-10">
+                  <InputGroupAddon align="inline-start">
+                    <SearchIcon />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Cari nama aturan atau kesimpulan..."
+                    aria-label="Cari aturan"
+                  />
+                  {search && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-sm"
+                        aria-label="Bersihkan pencarian"
+                        onClick={() => setSearch("")}
+                      >
+                        <XIcon />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              </div>
+            </div>
+
+            <ToggleGroup
+              value={[statusFilter]}
+              onValueChange={(values) => {
+                const next = values.find((v) => v !== statusFilter) ?? values[0]
+                if (next) setStatusFilter(next as typeof statusFilter)
+              }}
+              variant="outline"
+              className="flex flex-wrap gap-1.5"
+            >
+              <ToggleGroupItem value="all" className="h-9 px-3.5 text-sm">
+                Semua
+              </ToggleGroupItem>
+              <ToggleGroupItem value="active" className="h-9 px-3.5 text-sm">
+                Aktif
+              </ToggleGroupItem>
+              <ToggleGroupItem value="draft" className="h-9 px-3.5 text-sm">
+                Draf
+              </ToggleGroupItem>
+              <ToggleGroupItem value="archived" className="h-9 px-3.5 text-sm">
+                Diarsipkan
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-3">
+            {filteredRules.length === 0 ? (
+              <Empty className="border-0 py-10">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <SlidersHorizontalIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>Belum ada aturan yang cocok</EmptyTitle>
+                  <EmptyDescription>
+                    {search || statusFilter !== "all"
+                      ? "Coba ubah filter status atau kata kunci pencarian."
+                      : "Klik tombol Tambah Aturan di kanan atas untuk membuat aturan baru."}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              filteredRules.map((rule) => (
+                <article
+                  key={rule.rule_id}
+                  className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {rule.kode}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "font-medium",
+                            getStatusBadgeClass(rule.status)
+                          )}
+                        >
+                          {formatStatusLabel(rule.status)}
+                        </Badge>
+                        <Badge variant="secondary">
+                          {rule.jenis_konklusi === "intermediate_fact"
+                            ? "Fakta Antara"
+                            : "Konklusi Akhir"}
+                        </Badge>
                       </div>
+                      <h2 className="text-base font-semibold">{rule.nama}</h2>
+                    </div>
 
-                      <div className="rounded border bg-muted/25 p-3 font-mono text-xs">
-                        <p className="font-semibold text-muted-foreground">IF:</p>
-                        <ul className="mt-1 list-inside list-disc space-y-0.5">
-                          {rule.kondisi.map((cl, idx) => (
-                            <li key={idx}>
-                              {cl.fact} {cl.op} {JSON.stringify(cl.value)} (bobot {cl.weight ?? 1})
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="mt-2 font-semibold text-muted-foreground">
-                          THEN: {rule.kesimpulan_kode}
-                          {rule.kesimpulan_nilai ? ` = "${rule.kesimpulan_nilai}"` : ""} (
-                          {rule.kesimpulan_judul})
-                        </p>
-                      </div>
+                    <div className="text-right text-xs tabular-nums">
+                      <p className="font-semibold">
+                        Keyakinan {(Number(rule.cf_pakar) * 100).toFixed(0)}%
+                      </p>
+                      <p className="text-muted-foreground">
+                        Prioritas #{rule.prioritas}
+                      </p>
+                    </div>
+                  </div>
 
-                      <p className="text-sm text-muted-foreground">{rule.penjelasan}</p>
+                  <div className="rounded-lg border bg-muted/25 p-3 text-xs">
+                    <p className="font-semibold text-muted-foreground">
+                      Jika Kondisi Terpenuhi:
+                    </p>
+                    <ul className="mt-1 list-inside list-disc space-y-0.5">
+                      {rule.kondisi.map((cl, idx) => (
+                        <li key={idx}>
+                          <span className="font-medium">
+                            {formatColumnLabel(cl.fact)}
+                          </span>{" "}
+                          <span className="font-mono">{cl.op}</span>{" "}
+                          {JSON.stringify(cl.value)}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 font-semibold text-muted-foreground">
+                      Maka Kesimpulan:{" "}
+                      <span className="text-foreground">
+                        {rule.kesimpulan_judul}
+                      </span>
+                    </p>
+                  </div>
 
-                      {canManage && (
-                        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-2.5">
-                          {rule.status !== "active" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => void handleStatusChange(rule.rule_id, "active")}
-                              disabled={saving}
-                            >
-                              Aktifkan
-                            </Button>
-                          )}
-                          {rule.status !== "draft" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void handleStatusChange(rule.rule_id, "draft")}
-                              disabled={saving}
-                            >
-                              Jadikan Draft
-                            </Button>
-                          )}
-                          {rule.status !== "archived" && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => void handleStatusChange(rule.rule_id, "archived")}
-                              disabled={saving}
-                            >
-                              Arsipkan
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          </section>
-
-          <aside className="grid content-start gap-4" aria-label="Formulir tambah aturan pakar">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Tambah Aturan Pakar Baru</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  Susun klausa kondisi IF beserta bobot CF Pakar antara -1.0 hingga 1.0.
-                </p>
-              </CardHeader>
-              <CardContent>
-                {!canManage ? (
                   <p className="text-sm text-muted-foreground">
-                    Hanya Manajer atau Admin yang memiliki izin menambah atau mengubah basis aturan pakar.
+                    {rule.penjelasan}
                   </p>
-                ) : (
-                  <form onSubmit={(e) => void handleCreateRule(e)} className="grid gap-3.5 text-sm">
-                    <div>
-                      <label htmlFor="rule-kode" className="mb-1 block text-xs font-medium">
-                        Kode Rule (Unik)
-                      </label>
-                      <Input
-                        id="rule-kode"
-                        placeholder="Misal: R_CUSTOM_01"
-                        value={kode}
-                        onChange={(e) => setKode(e.target.value)}
-                        required
-                      />
-                    </div>
 
-                    <div>
-                      <label htmlFor="rule-nama" className="mb-1 block text-xs font-medium">
-                        Nama Aturan
-                      </label>
-                      <Input
-                        id="rule-nama"
-                        placeholder="Deskripsi singkat aturan"
-                        value={nama}
-                        onChange={(e) => setNama(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className="grid gap-2 rounded-md border bg-muted/20 p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold">Klausa Premis (IF)</span>
+                  {canManage && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+                      {rule.status !== "active" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-9 px-3.5"
+                          onClick={() =>
+                            void handleStatusChange(rule.rule_id, "active")
+                          }
+                          disabled={saving}
+                        >
+                          Aktifkan
+                        </Button>
+                      )}
+                      {rule.status !== "draft" && (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="h-9 px-3.5"
+                          onClick={() =>
+                            void handleStatusChange(rule.rule_id, "draft")
+                          }
+                          disabled={saving}
+                        >
+                          Jadikan Draf
+                        </Button>
+                      )}
+                      {rule.status !== "archived" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-9 px-3.5"
+                          onClick={() =>
+                            void handleStatusChange(rule.rule_id, "archived")
+                          }
+                          disabled={saving}
+                        >
+                          Arsipkan
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Right-Side Create Rule Sheet */}
+      {canManage && (
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetContent
+            side="right"
+            className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
+          >
+            <SheetHeader className="border-b px-6 py-4">
+              <SheetTitle className="pr-8">Tambah Aturan Pakar Baru</SheetTitle>
+              <SheetDescription>
+                Susun kondisi premis dan kesimpulan diagnosis untuk domain{" "}
+                {domain?.nama ?? code}.
+              </SheetDescription>
+            </SheetHeader>
+
+            <form
+              onSubmit={(e) => void handleCreateRule(e)}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-4 px-6 py-5">
+                  <FieldGroup>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor="rule-kode">Kode aturan</FieldLabel>
+                        <Input
+                          id="rule-kode"
+                          className="h-10"
+                          placeholder="Misal: R_CUSTOM_01"
+                          value={kode}
+                          onChange={(e) => setKode(e.target.value)}
+                          required
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="rule-nama">Nama aturan</FieldLabel>
+                        <Input
+                          id="rule-nama"
+                          className="h-10"
+                          placeholder="Deskripsi singkat aturan"
+                          value={nama}
+                          onChange={(e) => setNama(e.target.value)}
+                          required
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold">
+                          Kondisi Premis (IF)
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8"
                           onClick={addClauseRow}
                         >
-                          + Klausa
+                          <PlusIcon data-icon="inline-start" />
+                          Klausa
                         </Button>
                       </div>
-                      {clauses.map((cl, idx) => (
-                        <div key={idx} className="grid gap-2 border-t pt-2">
-                          <label htmlFor={`clause-fact-${idx}`} className="text-[11px] text-muted-foreground">
-                            Fakta #{idx + 1}
-                          </label>
-                          <select
-                            id={`clause-fact-${idx}`}
-                            className="h-9 w-full rounded border bg-background px-2 text-xs"
-                            value={cl.fact}
-                            onChange={(e) =>
-                              setClauses((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, fact: e.target.value } : item
-                                )
-                              )
-                            }
+
+                      {clauses.map((cl, idx) => {
+                        const selectedFact = facts.find(
+                          (f) => f.kode === cl.fact
+                        )
+                        return (
+                          <div
+                            key={idx}
+                            className="flex flex-col gap-2 border-t pt-2.5"
                           >
-                            {facts.map((f) => (
-                              <option key={f.kode} value={f.kode}>
-                                [{f.sumber_fakta}] {f.kode} - {f.nama}
-                              </option>
-                            ))}
-                          </select>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            <div>
-                              <label htmlFor={`clause-op-${idx}`} className="sr-only">
-                                Operator klausa #{idx + 1}
-                              </label>
-                              <select
-                                id={`clause-op-${idx}`}
-                                className="h-9 w-full rounded border bg-background px-2 font-mono text-xs"
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-muted-foreground">
+                                Kondisi #{idx + 1}
+                              </span>
+                              {clauses.length > 1 && (
+                                <Button
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  className="text-destructive"
+                                  onClick={() => removeClauseRow(idx)}
+                                  aria-label={`Hapus kondisi ${idx + 1}`}
+                                >
+                                  <Trash2Icon />
+                                </Button>
+                              )}
+                            </div>
+
+                            <Select
+                              value={cl.fact}
+                              onValueChange={(val) =>
+                                setClauses((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? { ...item, fact: val ?? "" }
+                                      : item
+                                  )
+                                )
+                              }
+                            >
+                              <SelectTrigger className="h-9 w-full text-xs">
+                                <SelectValue placeholder="Pilih fakta...">
+                                  {selectedFact
+                                    ? `${selectedFact.nama} (${formatColumnLabel(selectedFact.kode)})`
+                                    : undefined}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectGroup>
+                                  {facts.map((f) => (
+                                    <SelectItem key={f.kode} value={f.kode}>
+                                      {f.nama} ({formatColumnLabel(f.kode)})
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+
+                            <div className="grid grid-cols-3 gap-2">
+                              <Select
                                 value={cl.op}
-                                onChange={(e) =>
+                                onValueChange={(val) =>
                                   setClauses((prev) =>
                                     prev.map((item, i) =>
                                       i === idx
-                                        ? { ...item, op: e.target.value as EsRuleClause["op"] }
+                                        ? {
+                                            ...item,
+                                            op:
+                                              (val as EsRuleClause["op"]) ??
+                                              "==",
+                                          }
                                         : item
                                     )
                                   )
                                 }
                               >
-                                {operators.map((op) => (
-                                  <option key={op} value={op}>
-                                    {op}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            <div className="col-span-2">
-                              <label htmlFor={`clause-val-${idx}`} className="sr-only">
-                                Nilai pembanding klausa #{idx + 1}
-                              </label>
+                                <SelectTrigger className="h-9 w-full font-mono text-xs">
+                                  <SelectValue>{cl.op}</SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    {operators.map((op) => (
+                                      <SelectItem key={op} value={op}>
+                                        {op}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+
                               <Input
-                                id={`clause-val-${idx}`}
-                                className="h-9 text-xs"
-                                placeholder="Nilai uji..."
+                                className="col-span-2 h-9 text-xs"
+                                placeholder="Nilai pembanding..."
                                 value={cl.value}
                                 onChange={(e) =>
                                   setClauses((prev) =>
                                     prev.map((item, i) =>
-                                      i === idx ? { ...item, value: e.target.value } : item
+                                      i === idx
+                                        ? { ...item, value: e.target.value }
+                                        : item
                                     )
                                   )
                                 }
                               />
                             </div>
                           </div>
-                          {clauses.length > 1 && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => removeClauseRow(idx)}
-                            >
-                              Hapus Klausa Ini
-                            </Button>
-                          )}
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
 
-                    <div>
-                      <label htmlFor="rule-jenis" className="mb-1 block text-xs font-medium">
-                        Jenis Konklusi (THEN)
-                      </label>
-                      <select
-                        id="rule-jenis"
-                        className="h-9 w-full rounded border bg-background px-2.5 text-xs"
+                    <Field>
+                      <FieldLabel>Jenis kesimpulan</FieldLabel>
+                      <Select
                         value={jenisKonklusi}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           setJenisKonklusi(
-                            e.target.value as "intermediate_fact" | "final_conclusion"
+                            (val as typeof jenisKonklusi) ?? "final_conclusion"
                           )
                         }
                       >
-                        <option value="final_conclusion">Konklusi Akhir (Rekomendasi / Diagnosis)</option>
-                        <option value="intermediate_fact">Fakta Antara (Intermediate Fact)</option>
-                      </select>
-                    </div>
+                        <SelectTrigger className="h-10 w-full">
+                          <SelectValue>
+                            {jenisKonklusi === "intermediate_fact"
+                              ? "Fakta Antara"
+                              : "Konklusi Akhir (Rekomendasi / Diagnosis)"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="final_conclusion">
+                              Konklusi Akhir (Rekomendasi / Diagnosis)
+                            </SelectItem>
+                            <SelectItem value="intermediate_fact">
+                              Fakta Antara
+                            </SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
 
-                    <div>
-                      <label htmlFor="rule-kesimpulan-kode" className="mb-1 block text-xs font-medium">
-                        Kode Konklusi / Fakta Antara
-                      </label>
-                      <Input
-                        id="rule-kesimpulan-kode"
-                        placeholder="Misal: QC_REJECT_SUPPLIER"
-                        value={kesimpulanKode}
-                        onChange={(e) => setKesimpulanKode(e.target.value)}
-                        required
-                      />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor="rule-kesimpulan-kode">
+                          Kode kesimpulan
+                        </FieldLabel>
+                        <Input
+                          id="rule-kesimpulan-kode"
+                          className="h-10"
+                          placeholder="Misal: QC_REJECT_SUPPLIER"
+                          value={kesimpulanKode}
+                          onChange={(e) => setKesimpulanKode(e.target.value)}
+                          required
+                        />
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="rule-judul">
+                          Judul kesimpulan
+                        </FieldLabel>
+                        <Input
+                          id="rule-judul"
+                          className="h-10"
+                          placeholder="Judul hasil diagnosis"
+                          value={kesimpulanJudul}
+                          onChange={(e) => setKesimpulanJudul(e.target.value)}
+                          required
+                        />
+                      </Field>
                     </div>
 
                     {jenisKonklusi === "intermediate_fact" && (
-                      <div>
-                        <label htmlFor="rule-kesimpulan-nilai" className="mb-1 block text-xs font-medium">
-                          Nilai Fakta Antara
-                        </label>
+                      <Field>
+                        <FieldLabel htmlFor="rule-kesimpulan-nilai">
+                          Nilai fakta antara
+                        </FieldLabel>
                         <Input
                           id="rule-kesimpulan-nilai"
+                          className="h-10"
                           placeholder="Misal: active_water"
                           value={kesimpulanNilai}
                           onChange={(e) => setKesimpulanNilai(e.target.value)}
                           required
                         />
-                      </div>
+                      </Field>
                     )}
 
-                    <div>
-                      <label htmlFor="rule-judul" className="mb-1 block text-xs font-medium">
-                        Judul Kesimpulan Diagnosis
-                      </label>
-                      <Input
-                        id="rule-judul"
-                        placeholder="Judul hasil diagnosis untuk pengguna"
-                        value={kesimpulanJudul}
-                        onChange={(e) => setKesimpulanJudul(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label htmlFor="rule-penjelasan" className="mb-1 block text-xs font-medium">
-                        Penjelasan Pakar & Alasan Teknis
-                      </label>
-                      <textarea
+                    <Field>
+                      <FieldLabel htmlFor="rule-penjelasan">
+                        Penjelasan & alasan teknis
+                      </FieldLabel>
+                      <Textarea
                         id="rule-penjelasan"
                         rows={3}
-                        className="w-full rounded-md border bg-background p-2.5 text-xs"
-                        placeholder="Uraikan alasan pakar dan tindakan yang harus diambil..."
                         value={penjelasan}
                         onChange={(e) => setPenjelasan(e.target.value)}
+                        placeholder="Uraikan alasan pakar dan tindakan yang harus diambil..."
                         required
                       />
-                    </div>
+                    </Field>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label htmlFor="rule-cf" className="mb-1 block text-xs font-medium">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field>
+                        <FieldLabel htmlFor="rule-cf">
                           CF Pakar (-1.0 s.d 1.0)
-                        </label>
+                        </FieldLabel>
                         <Input
                           id="rule-cf"
                           type="number"
                           min="-1"
                           max="1"
                           step="0.05"
+                          className="h-10 tabular-nums"
                           value={cfPakar}
                           onChange={(e) => setCfPakar(e.target.value)}
                           required
                         />
-                      </div>
-                      <div>
-                        <label htmlFor="rule-prio" className="mb-1 block text-xs font-medium">
-                          Prioritas Evaluasi
-                        </label>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="rule-prio">
+                          Prioritas evaluasi
+                        </FieldLabel>
                         <Input
                           id="rule-prio"
                           type="number"
                           min="1"
                           max="999"
+                          className="h-10 tabular-nums"
                           value={prioritas}
                           onChange={(e) => setPrioritas(e.target.value)}
                           required
                         />
-                      </div>
+                      </Field>
                     </div>
 
                     {knowledgeRefs.length > 0 && (
-                      <div>
-                        <label htmlFor="rule-kms" className="mb-1 block text-xs font-medium">
-                          Tautan Referensi SOP / KMS (Opsional)
-                        </label>
-                        <select
-                          id="rule-kms"
-                          className="h-9 w-full rounded border bg-background px-2 text-xs"
+                      <Field>
+                        <FieldLabel>
+                          Tautan referensi SOP / KMS (opsional)
+                        </FieldLabel>
+                        <Select
                           value={selectedKnowledgeKey}
-                          onChange={(e) => setSelectedKnowledgeKey(e.target.value)}
+                          onValueChange={(val) =>
+                            setSelectedKnowledgeKey(val ?? "__none__")
+                          }
                         >
-                          <option value="">Tanpa tautan dokumen KMS</option>
-                          {knowledgeRefs.map((kr) => (
-                            <option key={`${kr.table}:${kr.id}`} value={`${kr.table}:${kr.id}`}>
-                              [{kr.table}] {kr.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                          <SelectTrigger className="h-10 w-full">
+                            <SelectValue>
+                              {selectedKnowledge
+                                ? `${formatTableSourceLabel(selectedKnowledge.table)} — ${selectedKnowledge.label}`
+                                : "Tanpa tautan dokumen KMS"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="__none__">
+                                Tanpa tautan dokumen KMS
+                              </SelectItem>
+                              {knowledgeRefs.map((kr) => (
+                                <SelectItem
+                                  key={`${kr.table}:${kr.id}`}
+                                  value={`${kr.table}:${kr.id}`}
+                                >
+                                  {formatTableSourceLabel(kr.table)} — {kr.label}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
                     )}
+                  </FieldGroup>
+                </div>
+              </ScrollArea>
 
-                    <Button type="submit" disabled={saving} className="min-h-10 w-full">
-                      {saving ? "Menyimpan..." : "Simpan Aturan ke Rule Base"}
-                    </Button>
-                  </form>
-                )}
-              </CardContent>
-            </Card>
-          </aside>
-        </div>
+              <SheetFooter className="flex flex-row justify-end gap-2 border-t px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10"
+                  disabled={saving}
+                  onClick={() => setSheetOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" className="h-10 px-5" disabled={saving}>
+                  {saving ? "Menyimpan..." : "Simpan Aturan"}
+                </Button>
+              </SheetFooter>
+            </form>
+          </SheetContent>
+        </Sheet>
       )}
     </main>
   )

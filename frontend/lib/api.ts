@@ -245,30 +245,398 @@ export function updateCustomerCartItem(accessToken: string, itemId: string, prod
 export function clearCustomerCart(accessToken: string) { return posRequest(accessToken, "/api/store/cart", { method: "DELETE" }) }
 export function deleteCustomerCartItem(accessToken: string, itemId: string) { return posRequest(accessToken, `/api/store/cart/items/${itemId}`, { method: "DELETE" }) }
 
-export type MasterProduct = PosProduct & { created_at?: string; updated_at?: string }
+export type MasterProduct = PosProduct & {
+  minimum_stok?: number | null
+  reorder_point?: number | null
+  hpp_aktif?: number | null
+  created_at?: string
+  updated_at?: string
+}
 export type MasterStore = { store_id: string; name: string; address: string; google_maps_url: string; opening_hours: string | null; is_active: boolean }
-export type MasterProductInput = Omit<MasterProduct, "product_id" | "created_at" | "updated_at">
+export type MasterProductInput = Omit<MasterProduct, "product_id" | "created_at" | "updated_at" | "hpp_aktif">
 export type MasterStoreInput = Omit<MasterStore, "store_id">
 
 export function getMasterProducts(accessToken: string) { return posRequest<MasterProduct[]>(accessToken, "/api/tps/products") }
 export function createMasterProduct(accessToken: string, payload: MasterProductInput) { return posRequest<MasterProduct>(accessToken, "/api/tps/products", { method: "POST", body: JSON.stringify(payload) }) }
 export function updateMasterProduct(accessToken: string, productId: string, payload: MasterProductInput) { return posRequest<MasterProduct>(accessToken, `/api/tps/products/${productId}`, { method: "PATCH", body: JSON.stringify(payload) }) }
 export function deleteMasterProduct(accessToken: string, productId: string) { return posRequest<{ deleted: boolean }>(accessToken, `/api/tps/products/${productId}`, { method: "DELETE" }) }
+export function setMasterProductCost(accessToken: string, productId: string, payload: { harga_beli: number; catatan?: string }) {
+  return posRequest<{ cost_id: string; harga_beli: number }>(accessToken, `/api/tps/products/${productId}/cost`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
 export function getMasterStores(accessToken: string) { return posRequest<MasterStore[]>(accessToken, "/api/tps/stores") }
 export function createMasterStore(accessToken: string, payload: MasterStoreInput) { return posRequest<MasterStore>(accessToken, "/api/tps/stores", { method: "POST", body: JSON.stringify(payload) }) }
 export function updateMasterStore(accessToken: string, storeId: string, payload: MasterStoreInput) { return posRequest<MasterStore>(accessToken, `/api/tps/stores/${storeId}`, { method: "PATCH", body: JSON.stringify(payload) }) }
 export function deleteMasterStore(accessToken: string, storeId: string) { return posRequest<{ deleted: boolean }>(accessToken, `/api/tps/stores/${storeId}`, { method: "DELETE" }) }
 
-export type WarehouseStock = { product_id: string; nama_barang: string; kategori: string | null; brand: string | null; stok: number; harga: number | string }
+export type WarehouseStock = {
+  product_id: string
+  nama_barang: string
+  kategori: string | null
+  brand: string | null
+  stok: number
+  harga: number | string
+  minimum_stok?: number | null
+  reorder_point?: number | null
+}
 export type WarehouseMovement = { movement_id: string; product_id: string; tipe_mutasi: string; qty_change: number; stok_sebelum: number; stok_sesudah: number; transaction_id: string | null; alasan: string | null; created_by: string | null; created_at: string; product?: Pick<WarehouseStock, "nama_barang" | "kategori" | "brand"> | null }
 export function getWarehouseStock(accessToken: string) { return posRequest<WarehouseStock[]>(accessToken, "/api/tps/warehouse/stock") }
 export function getWarehouseMovements(accessToken: string, params?: { product_id?: string; tipe_mutasi?: string }) { const query = new URLSearchParams(); if (params?.product_id) query.set("product_id", params.product_id); if (params?.tipe_mutasi) query.set("tipe_mutasi", params.tipe_mutasi); return posRequest<WarehouseMovement[]>(accessToken, `/api/tps/warehouse/movements${query.toString() ? `?${query}` : ""}`) }
 export function createWarehouseMovement(accessToken: string, payload: { product_id: string; tipe_mutasi: string; qty_change: number; alasan: string }) { return posRequest<WarehouseMovement>(accessToken, "/api/tps/warehouse/movements", { method: "POST", body: JSON.stringify(payload) }) }
-export type StockWorkflow = { request_id: string; tipe_request: string; reference_table: string; reference_id: string; deskripsi: string; requested_by: string; current_status: string; metadata?: Record<string, unknown>; created_at: string; approval?: { status: string; catatan?: string | null } | null }
-export function createStockWorkflow(accessToken: string, payload: { product_id: string; tipe_mutasi: string; qty_change: number; alasan: string }) { return posRequest<StockWorkflow>(accessToken, "/api/oas/workflows", { method: "POST", body: JSON.stringify(payload) }) }
+export type StockWorkflow = { request_id: string; tipe_request: string; title?: string | null; reference_table: string; reference_id: string; deskripsi: string; requested_by: string; current_status: string; metadata?: Record<string, unknown>; created_at: string; approval?: { status: string; catatan?: string | null } | null }
+export function createStockWorkflow(
+  accessToken: string,
+  payload: {
+    tipe_mutasi: string
+    alasan: string
+    product_id?: string
+    qty_change?: number
+    store_id?: string
+    items?: Array<{ product_id: string; qty: number }>
+  }
+) {
+  return posRequest<StockWorkflow>(accessToken, "/api/oas/workflows", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
 export function getWorkflows(accessToken: string, status?: string) { const query = status ? `?status=${encodeURIComponent(status)}` : ""; return posRequest<StockWorkflow[]>(accessToken, `/api/oas/workflows${query}`) }
 export function approveWorkflow(accessToken: string, requestId: string, catatan?: string) { return posRequest<StockWorkflow>(accessToken, `/api/oas/workflows/${requestId}/approve`, { method: "POST", body: JSON.stringify({ catatan }) }) }
 export function rejectWorkflow(accessToken: string, requestId: string, catatan: string) { return posRequest<StockWorkflow>(accessToken, `/api/oas/workflows/${requestId}/reject`, { method: "POST", body: JSON.stringify({ catatan }) }) }
+export function fulfillWorkflow(accessToken: string, requestId: string, catatan?: string) { return posRequest<StockWorkflow>(accessToken, `/api/oas/workflows/${requestId}/fulfill`, { method: "POST", body: JSON.stringify({ catatan }) }) }
+
+// TPS Branch Replenishment (Suplai Cabang)
+export function getBranchReplenishments(accessToken: string, status?: string) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ""
+  return posRequest<StockWorkflow[]>(accessToken, `/api/tps/replenishments${query}`)
+}
+export function createBranchReplenishment(
+  accessToken: string,
+  payload: {
+    store_id: string
+    alasan: string
+    items: Array<{ product_id: string; qty: number }>
+  }
+) {
+  return posRequest<StockWorkflow>(accessToken, "/api/tps/replenishments", {
+    method: "POST",
+    body: JSON.stringify({ ...payload, tipe_mutasi: "branch_replenishment" }),
+  })
+}
+export function approveBranchReplenishment(accessToken: string, requestId: string, catatan?: string) {
+  return posRequest<StockWorkflow>(accessToken, `/api/tps/replenishments/${requestId}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ catatan }),
+  })
+}
+export function rejectBranchReplenishment(accessToken: string, requestId: string, catatan: string) {
+  return posRequest<StockWorkflow>(accessToken, `/api/tps/replenishments/${requestId}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ catatan }),
+  })
+}
+export function fulfillBranchReplenishment(accessToken: string, requestId: string, catatan?: string) {
+  return posRequest<StockWorkflow>(accessToken, `/api/tps/replenishments/${requestId}/fulfill`, {
+    method: "POST",
+    body: JSON.stringify({ catatan }),
+  })
+}
+
+// TPS Supplier Purchase Orders (PO & Inbound Receiving)
+export type SupplierRow = {
+  supplier_id: string
+  nama: string
+  kontak?: string | null
+  alamat?: string | null
+  is_active: boolean
+}
+
+export type SupplierPurchaseItem = {
+  item_id: string
+  purchase_id: string
+  product_id: string
+  qty_pesan: number
+  qty_terima: number
+  qty_rusak: number
+  qty_retur: number
+  harga_beli_satuan: number | string
+  product?: {
+    product_id: string
+    nama_barang: string
+    brand?: string | null
+    kategori?: string | null
+    stok?: number
+  } | null
+}
+
+export type SupplierPurchase = {
+  purchase_id: string
+  no_po: string
+  supplier_id: string
+  tanggal_pesan: string
+  tanggal_estimasi_terima: string | null
+  tanggal_terima: string | null
+  status: "dipesan" | "diterima_sebagian" | "diterima" | "dibatalkan"
+  catatan: string | null
+  created_at: string
+  supplier?: Pick<SupplierRow, "supplier_id" | "nama" | "kontak"> | null
+  items: SupplierPurchaseItem[]
+  total_sku: number
+  total_qty_pesan: number
+  total_qty_terima: number
+  total_qty_rusak: number
+  total_qty_retur: number
+  total_nominal: number
+  is_delayed: boolean
+}
+
+export function getSuppliers(accessToken: string) {
+  return posRequest<SupplierRow[]>(accessToken, "/api/tps/suppliers")
+}
+
+export function createSupplier(
+  accessToken: string,
+  payload: { nama: string; kontak?: string | null; alamat?: string | null; is_active?: boolean }
+) {
+  return posRequest<SupplierRow>(accessToken, "/api/tps/suppliers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateSupplier(
+  accessToken: string,
+  supplierId: string,
+  payload: Partial<{ nama: string; kontak: string | null; alamat: string | null; is_active: boolean }>
+) {
+  return posRequest<SupplierRow>(accessToken, `/api/tps/suppliers/${supplierId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function getSupplierPurchases(
+  accessToken: string,
+  params?: { status?: string; supplier_id?: string }
+) {
+  const query = new URLSearchParams()
+  if (params?.status) query.set("status", params.status)
+  if (params?.supplier_id) query.set("supplier_id", params.supplier_id)
+  return posRequest<SupplierPurchase[]>(
+    accessToken,
+    `/api/tps/purchases${query.toString() ? `?${query}` : ""}`
+  )
+}
+
+export function createSupplierPurchase(
+  accessToken: string,
+  payload: {
+    supplier_id: string
+    no_po?: string
+    tanggal_pesan?: string
+    tanggal_estimasi_terima?: string
+    catatan?: string
+    items: Array<{
+      product_id: string
+      qty_pesan: number
+      harga_beli_satuan: number
+    }>
+  }
+) {
+  return posRequest<SupplierPurchase>(accessToken, "/api/tps/purchases", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function receiveSupplierPurchase(
+  accessToken: string,
+  purchaseId: string,
+  payload: {
+    tanggal_terima?: string
+    catatan?: string
+    items: Array<{
+      item_id: string
+      qty_terima: number
+      qty_rusak: number
+      qty_retur: number
+    }>
+  }
+) {
+  return posRequest<SupplierPurchase>(
+    accessToken,
+    `/api/tps/purchases/${purchaseId}/receive`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  )
+}
+
+export function cancelSupplierPurchase(
+  accessToken: string,
+  purchaseId: string,
+  catatan?: string
+) {
+  return posRequest<SupplierPurchase>(
+    accessToken,
+    `/api/tps/purchases/${purchaseId}/cancel`,
+    {
+      method: "POST",
+      body: JSON.stringify({ catatan }),
+    }
+  )
+}
+
+// TPS Online Order Fulfillment
+export type OrderFulfillment = {
+  fulfillment_id: string
+  transaction_id: string
+  method: "delivery" | "pickup"
+  shipping_method?: string | null
+  status: "pending" | "ready" | "picked_up" | "shipped" | "delivered"
+  recipient_name: string | null
+  recipient_phone: string | null
+  address: string | null
+  shipping_fee?: number | string | null
+  tracking_number: string | null
+  notes: string | null
+  store_id: string | null
+  created_at: string
+  updated_at: string
+  item_count: number
+  transaction?: {
+    transaction_id: string
+    no_invoice: string
+    tanggal_transaksi: string
+    total_harga: number | string
+    payment_method: string
+    payment_status: string
+    order_status: string
+    status: string
+    buyer_name_snapshot: string
+    buyer_phone_snapshot: string
+  } | null
+  items: Array<{
+    item_id: string
+    product_id: string
+    nama_barang_snapshot: string
+    qty: number
+    harga_satuan: number | string
+    subtotal: number | string
+  }>
+  store?: {
+    store_id: string
+    name: string
+    address?: string | null
+  } | null
+}
+
+export function getOrderFulfillments(
+  accessToken: string,
+  params?: { status?: string; method?: string }
+) {
+  const query = new URLSearchParams()
+  if (params?.status) query.set("status", params.status)
+  if (params?.method) query.set("method", params.method)
+  return posRequest<OrderFulfillment[]>(
+    accessToken,
+    `/api/tps/fulfillments${query.toString() ? `?${query}` : ""}`
+  )
+}
+
+export function updateOrderFulfillment(
+  accessToken: string,
+  fulfillmentId: string,
+  payload: {
+    status: string
+    tracking_number?: string
+    notes?: string
+  }
+) {
+  return posRequest<OrderFulfillment>(
+    accessToken,
+    `/api/tps/fulfillments/${fulfillmentId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  )
+}
+
+// OAS Staff Shifts & Attendance
+export type StaffShift = {
+  shift_id: string
+  personnel_id: string
+  personnel_name?: string | null
+  personnel_role?: string | null
+  tanggal: string
+  jam_mulai: string
+  jam_selesai: string
+  status_kehadiran: "terjadwal" | "hadir" | "izin" | "alpha"
+  created_at: string
+}
+
+export function getShifts(
+  accessToken: string,
+  params?: { date_from?: string; date_to?: string; personnel_id?: string; status?: string }
+) {
+  const query = new URLSearchParams()
+  if (params?.date_from) query.set("date_from", params.date_from)
+  if (params?.date_to) query.set("date_to", params.date_to)
+  if (params?.personnel_id) query.set("personnel_id", params.personnel_id)
+  if (params?.status) query.set("status", params.status)
+  return posRequest<StaffShift[]>(
+    accessToken,
+    `/api/oas/shifts${query.toString() ? `?${query}` : ""}`
+  )
+}
+
+export function createShift(
+  accessToken: string,
+  payload: {
+    personnel_id: string
+    tanggal: string
+    jam_mulai: string
+    jam_selesai: string
+    status_kehadiran?: string
+  }
+) {
+  return posRequest<StaffShift>(accessToken, "/api/oas/shifts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateShift(
+  accessToken: string,
+  shiftId: string,
+  payload: Partial<{
+    tanggal: string
+    jam_mulai: string
+    jam_selesai: string
+    status_kehadiran: string
+  }>
+) {
+  return posRequest<StaffShift>(accessToken, `/api/oas/shifts/${shiftId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteShift(accessToken: string, shiftId: string) {
+  return posRequest<{ deleted: boolean }>(accessToken, `/api/oas/shifts/${shiftId}`, {
+    method: "DELETE",
+  })
+}
+
+export function checkInShift(accessToken: string, shiftId: string) {
+  return posRequest<StaffShift>(accessToken, `/api/oas/shifts/${shiftId}/check-in`, {
+    method: "POST",
+  })
+}
 
 export type InternalNotification = {
   notification_id: string
@@ -299,11 +667,15 @@ export type ActivityLog = {
 
 export function getInternalNotifications(accessToken: string, unread?: boolean) {
   const query = unread === undefined ? "" : `?unread=${unread}`
-  return posRequest<InternalNotification[]>(accessToken, `/api/oas/notifications${query}`)
+  return posRequest<InternalNotification[]>(accessToken, `/api/oas/notifications${query}`, {
+    cache: "no-store",
+  })
 }
 
 export function getInternalUnreadCount(accessToken: string) {
-  return posRequest<{ unread_count: number }>(accessToken, "/api/oas/notifications/unread-count")
+  return posRequest<{ unread_count: number }>(accessToken, "/api/oas/notifications/unread-count", {
+    cache: "no-store",
+  })
 }
 
 export function markInternalNotificationRead(accessToken: string, notificationId: string) {
@@ -426,6 +798,7 @@ export function deleteKnowledgeAttachment(accessToken: string, attachmentId: str
 export type MisDashboard = {
   period: { date_from: string; date_to: string; channel?: string | null }
   kpis: { transactions: number; items: number; revenue: number; hpp: number; profit: number; shipping: number; unique_customers: number; new_customers: number; canceled: number; average_transaction: number; margin: number }
+  comparison?: { revenue_pct: number | null; profit_pct: number | null; transactions_pct: number | null; average_transaction_pct: number | null }
   daily: Array<{ date: string; revenue: number; profit: number; transactions: number; items: number }>
   channels: Array<{ channel: string; revenue: number; profit: number; transactions: number }>
   statuses: Array<{ status: string; count: number; revenue: number }>
@@ -434,16 +807,184 @@ export type MisDashboard = {
   generated_at: string
 }
 export function getMisDashboard(accessToken: string, params?: { date_from?: string; date_to?: string; channel?: string }) { const query = new URLSearchParams(); if (params?.date_from) query.set("date_from", params.date_from); if (params?.date_to) query.set("date_to", params.date_to); if (params?.channel) query.set("channel", params.channel); return posRequest<MisDashboard>(accessToken, `/api/mis/dashboard${query.toString() ? `?${query}` : ""}`) }
+export function syncMisData(accessToken: string, params?: { date_from?: string; date_to?: string }) {
+  const query = new URLSearchParams()
+  if (params?.date_from) query.set("date_from", params.date_from)
+  if (params?.date_to) query.set("date_to", params.date_to)
+  return posRequest<{ date_from: string; date_to: string; daily_rows_synced: number; product_rows_synced: number }>(
+    accessToken,
+    `/api/mis/sync${query.toString() ? `?${query}` : ""}`,
+    { method: "POST" }
+  )
+}
 
 export type KpiPerformance = { kpi_id: string; kode_kpi: string; nama_kpi: string; satuan: string; arah_baik: string; actual: number; target: number | null; warning_threshold: number | null; achievement_percentage: number | null; variance: number | null; status: "achieved" | "warning" | "failed" | "no_target" }
-export type KpiTarget = { target_id: string; kpi_id: string; personnel_id?: string | null; periode_tipe: string; periode_mulai: string; periode_selesai: string; nilai_target: number; nilai_peringatan: number | null; catatan: string | null; mis_kpi_definitions?: { kode_kpi: string; nama_kpi: string; satuan: string; arah_baik: string } }
-export type MisReport = { period: { date_from: string; date_to: string; channel?: string | null }; summary: Record<string, number>; items: Array<Record<string, string | number | null>> }
+export type KpiTarget = {
+  target_id: string
+  kpi_id: string
+  personnel_id?: string | null
+  personnel_name?: string | null
+  periode_tipe: string
+  periode_mulai: string
+  periode_selesai: string
+  nilai_target: number
+  nilai_peringatan: number | null
+  catatan: string | null
+  mis_kpi_definitions?: {
+    kode_kpi: string
+    nama_kpi: string
+    satuan: string
+    arah_baik: string
+  }
+}
+export type MisReport = { period: { date_from: string; date_to: string; channel?: string | null }; categories?: string[]; summary: Record<string, number>; items: Array<Record<string, string | number | null>> }
 
 export function getKpiPerformance(accessToken: string, params?: { date_from?: string; date_to?: string; personnel_id?: string }) { const query = new URLSearchParams(); if (params?.date_from) query.set("date_from", params.date_from); if (params?.date_to) query.set("date_to", params.date_to); if (params?.personnel_id) query.set("personnel_id", params.personnel_id); return posRequest<{ period: { date_from: string; date_to: string }; items: KpiPerformance[] }>(accessToken, `/api/mis/kpis/performance${query.toString() ? `?${query}` : ""}`) }
 export function getKpis(accessToken: string) { return posRequest<{ items: Array<Record<string, unknown>> }>(accessToken, "/api/mis/kpis") }
 export function getKpiTargets(accessToken: string, params?: { kpi_id?: string; periode_mulai?: string; periode_selesai?: string }) { const query = new URLSearchParams(); if (params?.kpi_id) query.set("kpi_id", params.kpi_id); if (params?.periode_mulai) query.set("periode_mulai", params.periode_mulai); if (params?.periode_selesai) query.set("periode_selesai", params.periode_selesai); return posRequest<{ items: KpiTarget[] }>(accessToken, `/api/mis/kpis/targets${query.toString() ? `?${query}` : ""}`) }
-export function createKpiTarget(accessToken: string, payload: Omit<KpiTarget, "target_id" | "mis_kpi_definitions">) { return posRequest<KpiTarget>(accessToken, "/api/mis/kpis/targets", { method: "POST", body: JSON.stringify(payload) }) }
+export function createKpiTarget(accessToken: string, payload: Omit<KpiTarget, "target_id" | "mis_kpi_definitions" | "personnel_name">) { return posRequest<KpiTarget>(accessToken, "/api/mis/kpis/targets", { method: "POST", body: JSON.stringify(payload) }) }
 export function updateKpiTarget(accessToken: string, targetId: string, payload: Partial<Pick<KpiTarget, "nilai_target" | "nilai_peringatan" | "catatan">>) { return posRequest<KpiTarget>(accessToken, `/api/mis/kpis/targets/${targetId}`, { method: "PATCH", body: JSON.stringify(payload) }) }
+export function upsertKpiPeriodTargets(
+  accessToken: string,
+  payload: {
+    periode_tipe: string
+    periode_mulai: string
+    periode_selesai: string
+    catatan?: string | null
+    items: Array<{ kpi_id: string; nilai_target: number; nilai_peringatan: number | null }>
+  }
+) {
+  return posRequest<{ periode_tipe: string; periode_mulai: string; periode_selesai: string; saved_count: number }>(
+    accessToken,
+    "/api/mis/kpis/targets/batch",
+    { method: "POST", body: JSON.stringify(payload) }
+  )
+}
+export function deleteKpiPeriodTargets(
+  accessToken: string,
+  params: { periode_mulai: string; periode_selesai: string; periode_tipe?: string }
+) {
+  const query = new URLSearchParams({
+    periode_mulai: params.periode_mulai,
+    periode_selesai: params.periode_selesai,
+  })
+  if (params.periode_tipe) query.set("periode_tipe", params.periode_tipe)
+  return posRequest<{ deleted: number }>(
+    accessToken,
+    `/api/mis/kpis/targets/period?${query}`,
+    { method: "DELETE" }
+  )
+}
 
 export function getMisReport(accessToken: string, report: "sales" | "profitability" | "inventory", params?: { date_from?: string; date_to?: string; channel?: string; product_id?: string; stock_status?: string; category?: string }) { const query = new URLSearchParams(); Object.entries(params ?? {}).forEach(([key, value]) => { if (value) query.set(key, value) }); return posRequest<MisReport>(accessToken, `/api/mis/reports/${report}${query.toString() ? `?${query}` : ""}`) }
 export async function exportMisReport(accessToken: string, report: "sales" | "profitability" | "inventory", params?: { date_from?: string; date_to?: string; channel?: string; product_id?: string; stock_status?: string; category?: string }) { const query = new URLSearchParams(); Object.entries(params ?? {}).forEach(([key, value]) => { if (value) query.set(key, value) }); const response = await fetch(`${apiUrl}/api/mis/reports/${report}/export${query.toString() ? `?${query}` : ""}`, { headers: { Authorization: `Bearer ${accessToken}` } }); if (!response.ok) { let detail = "Export laporan gagal."; try { const body = await response.json() as { detail?: string }; if (body.detail) detail = body.detail } catch { /* response bukan JSON */ } throw new ApiError(detail, response.status) } return response.blob() }
+
+export type MisOperationsKmsReport = {
+  period: { date_from: string; date_to: string }
+  oas: {
+    shifts: {
+      total: number
+      terjadwal: number
+      hadir: number
+      izin: number
+      alpha: number
+      attendance_rate_pct: number | null
+      staff_attendance: Array<{
+        personnel_id: string
+        nama: string
+        role: string
+        total_shifts: number
+        hadir: number
+        terjadwal: number
+        izin: number
+        alpha: number
+        total_hours: number
+        attendance_rate_pct: number | null
+      }>
+    }
+    workflows: {
+      total: number
+      pending: number
+      approved_or_done: number
+      rejected: number
+      avg_sla_hours: number | null
+    }
+    correspondence: {
+      total: number
+      masuk: number
+      keluar: number
+      dispositions_total: number
+      dispositions_done: number
+      dispositions_open: number
+      dispositions_overdue: number
+    }
+  }
+  kms: {
+    summary: {
+      total_items: number
+      published_count: number
+      draft_count: number
+      total_views: number
+      total_bookmarks: number
+      stale_count: number
+    }
+    by_type: Array<{
+      tipe: string
+      published: number
+      draft: number
+      views: number
+      bookmarks: number
+    }>
+    top_items: Array<{
+      item_id: string
+      tipe: string
+      judul: string
+      is_published: boolean
+      view_count: number
+      bookmark_count: number
+      updated_at: string
+      is_stale: boolean
+    }>
+    attention_items: Array<{
+      item_id: string
+      tipe: string
+      judul: string
+      is_published: boolean
+      view_count: number
+      bookmark_count: number
+      updated_at: string
+      is_stale: boolean
+    }>
+  }
+}
+
+export function getMisOperationsKmsReport(
+  accessToken: string,
+  params?: { date_from?: string; date_to?: string }
+) {
+  const query = new URLSearchParams()
+  if (params?.date_from) query.set("date_from", params.date_from)
+  if (params?.date_to) query.set("date_to", params.date_to)
+  return posRequest<MisOperationsKmsReport>(
+    accessToken,
+    `/api/mis/reports/operations-kms${query.toString() ? `?${query}` : ""}`
+  )
+}
+
+export async function exportMisOperationsKmsReport(
+  accessToken: string,
+  section: "oas" | "kms",
+  params?: { date_from?: string; date_to?: string }
+) {
+  const query = new URLSearchParams({ section })
+  if (params?.date_from) query.set("date_from", params.date_from)
+  if (params?.date_to) query.set("date_to", params.date_to)
+  const response = await fetch(
+    `${apiUrl}/api/mis/reports/operations-kms/export?${query}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  )
+  if (!response.ok) {
+    throw new ApiError("Export laporan OAS & KMS gagal.", response.status)
+  }
+  return response.blob()
+}

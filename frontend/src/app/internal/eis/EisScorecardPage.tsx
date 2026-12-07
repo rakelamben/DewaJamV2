@@ -1,13 +1,36 @@
-import { useCallback, useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, RefreshCwIcon, SaveIcon, TargetIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useAuth } from "../../../auth/AuthContext"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "cn"
+import {
+  formatPerspectiveLabel,
+  formatStatusLabel,
+  getStatusBadgeClass,
+} from "../../../../lib/formatters"
 import { getEisScorecard, saveEisKpiTarget } from "../../../../lib/eis-api"
 import type { EisKpiItem, EisScorecardResponse } from "../../../../lib/eis-types"
-import { formatPerspectiveLabel } from "../../../../lib/formatters"
-import { toast } from "sonner"
+import { useAuth } from "../../../auth/AuthContext"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
 const now = new Date()
@@ -32,18 +55,17 @@ const perspectiveMeta: Record<string, { title: string; subtitle: string }> = {
   },
 }
 
+const PERIOD_LABELS: Record<string, string> = {
+  monthly: "Bulanan (Monthly)",
+  quarterly: "Kuartalan (Quarterly)",
+  yearly: "Tahunan (Yearly)",
+}
+
 function formatKpiValue(val: number | null, unit: string) {
   if (val === null || val === undefined) return "-"
   if (unit === "IDR") return `Rp ${Math.round(val).toLocaleString("id-ID")}`
   if (unit === "percent") return `${val.toFixed(1)}%`
   return val.toLocaleString("id-ID")
-}
-
-function statusBadge(status: EisKpiItem["status"]) {
-  if (status === "green") return <Badge variant="default">Tercapai (Green)</Badge>
-  if (status === "yellow") return <Badge variant="secondary">Peringatan (Yellow)</Badge>
-  if (status === "red") return <Badge variant="destructive">Kritis (Red)</Badge>
-  return <Badge variant="outline">Belum Ada Target</Badge>
 }
 
 export default function EisScorecardPage() {
@@ -98,6 +120,18 @@ export default function EisScorecardPage() {
     void load(false)
   }, [session, dateFrom, dateTo])
 
+  const selectedKpi = useMemo(
+    () => (data?.items ?? []).find((item) => item.kpi_id === selectedKpiId) ?? null,
+    [data, selectedKpiId]
+  )
+
+  function handleSelectForEdit(kpi: EisKpiItem) {
+    setSelectedKpiId(kpi.kpi_id)
+    setTargetVal(kpi.target_value !== null ? String(kpi.target_value) : "")
+    setWarningVal(kpi.warning_value !== null ? String(kpi.warning_value) : "")
+    setCriticalVal(kpi.critical_value !== null ? String(kpi.critical_value) : "")
+  }
+
   async function handleSaveTarget(e: React.FormEvent) {
     e.preventDefault()
     if (!session || !selectedKpiId || targetVal === "") {
@@ -138,37 +172,48 @@ export default function EisScorecardPage() {
   return (
     <main className="grid gap-6 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div className="max-w-2xl">
-          <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            EIS / Balanced Scorecard (4 Perspektif)
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Balanced Scorecard & KPI Strategis
+        <div className="max-w-2xl space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Balanced Scorecard &amp; KPI Strategis
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Evaluasi pencapaian target strategis lintas perspektif. KPI yang identik dengan MIS otomatis
-            menggunakan target MIS sebagai fallback jika target khusus EIS belum ditetapkan.
+          <p className="text-sm text-muted-foreground">
+            Evaluasi pencapaian target strategis lintas 4 perspektif. KPI yang selaras dengan MIS
+            otomatis memakai target MIS sebagai fallback bila target khusus EIS belum ditetapkan.
           </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <label htmlFor="sc-from" className="mb-1 block text-xs text-muted-foreground">
+          <div className="grid gap-1">
+            <label htmlFor="sc-from" className="text-xs text-muted-foreground">
               Mulai
             </label>
-            <Input id="sc-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-10" />
+            <Input
+              id="sc-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="h-9"
+            />
           </div>
-          <div>
-            <label htmlFor="sc-to" className="mb-1 block text-xs text-muted-foreground">
+          <div className="grid gap-1">
+            <label htmlFor="sc-to" className="text-xs text-muted-foreground">
               Sampai
             </label>
-            <Input id="sc-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10" />
+            <Input
+              id="sc-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="h-9"
+            />
           </div>
-          <Button type="button" variant="outline" onClick={() => void load(false)} disabled={loading} className="min-h-10">
+          <Button type="button" variant="outline" onClick={() => void load(false)} disabled={loading}>
+            <RefreshCwIcon data-icon="inline-start" className={loading ? "animate-spin" : ""} />
             Muat Ulang
           </Button>
           {canManageKpi && (
-            <Button type="button" onClick={() => void load(true)} disabled={loading} className="min-h-10">
+            <Button type="button" onClick={() => void load(true)} disabled={loading}>
+              <SaveIcon data-icon="inline-start" />
               Simpan Snapshot KPI
             </Button>
           )}
@@ -179,22 +224,25 @@ export default function EisScorecardPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {[1, 2, 3, 4].map((i) => (
             <Card key={i}>
-              <CardContent className="h-36 animate-pulse bg-muted/40" />
+              <CardContent className="grid gap-2 pt-6">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-8 w-44" />
+                <Skeleton className="h-2 w-full" />
+              </CardContent>
             </Card>
           ))}
         </div>
       ) : error ? (
-        <Card className="border-destructive/40 bg-destructive/5">
-          <CardHeader>
-            <CardTitle className="text-base text-destructive">Gagal Memuat Scorecard</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between gap-4 text-sm">
-            <p className="text-muted-foreground">{error}</p>
-            <Button type="button" variant="outline" onClick={() => void load(false)}>
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>Gagal Memuat Scorecard</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
+            <span>{error}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void load(false)}>
               Coba Lagi
             </Button>
-          </CardContent>
-        </Card>
+          </AlertDescription>
+        </Alert>
       ) : (
         <div className={canManageKpi ? "grid gap-6 lg:grid-cols-3" : "grid gap-6"}>
           <div className={canManageKpi ? "grid content-start gap-6 lg:col-span-2" : "grid content-start gap-6"}>
@@ -207,41 +255,85 @@ export default function EisScorecardPage() {
                     <p className="text-xs text-muted-foreground">{meta.subtitle}</p>
                   </div>
                   {items.length === 0 ? (
-                    <p className="rounded border border-dashed p-4 text-xs text-muted-foreground">
+                    <p className="rounded-md border border-dashed p-4 text-xs text-muted-foreground">
                       Belum ada definisi KPI aktif pada perspektif ini.
                     </p>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      {items.map((kpi) => (
-                        <Card key={kpi.kpi_id}>
-                          <CardHeader className="pb-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] text-muted-foreground">
-                                {kpi.kode_kpi}
-                              </span>
-                              {statusBadge(kpi.status)}
-                            </div>
-                            <CardTitle className="text-base">{kpi.nama_kpi}</CardTitle>
-                          </CardHeader>
-                          <CardContent className="grid gap-2 text-sm">
-                            <p className="font-mono text-xl font-bold">
-                              {formatKpiValue(kpi.actual_value, kpi.satuan)}
-                            </p>
-                            <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                              <span>Target: {formatKpiValue(kpi.target_value, kpi.satuan)}</span>
-                              <span>
-                                Capaian:{" "}
-                                {kpi.achievement_pct !== null ? `${kpi.achievement_pct.toFixed(1)}%` : "-"}
-                              </span>
-                            </div>
-                            {kpi.target_source === "mis_fallback" && (
-                              <p className="font-mono text-[11px] text-muted-foreground">
-                                Sumber target: Fallback MIS KPI
+                      {items.map((kpi) => {
+                        const pct = Math.max(0, Math.min(100, kpi.achievement_pct ?? 0))
+                        return (
+                          <Card key={kpi.kpi_id}>
+                            <CardHeader className="pb-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                  {kpi.arah_baik === "lower" ? (
+                                    <ArrowDownIcon className="size-3.5" />
+                                  ) : (
+                                    <ArrowUpIcon className="size-3.5" />
+                                  )}
+                                  {kpi.arah_baik === "lower" ? "Makin rendah baik" : "Makin tinggi baik"}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className={cn("font-medium", getStatusBadgeClass(kpi.status))}
+                                >
+                                  {formatStatusLabel(kpi.status)}
+                                </Badge>
+                              </div>
+                              <CardTitle className="text-base">{kpi.nama_kpi}</CardTitle>
+                            </CardHeader>
+                            <CardContent className="grid gap-2.5 text-sm">
+                              <p className="text-2xl font-semibold tabular-nums">
+                                {formatKpiValue(kpi.actual_value, kpi.satuan)}
                               </p>
-                            )}
-                          </CardContent>
-                        </Card>
-                      ))}
+                              {kpi.achievement_pct !== null && (
+                                <div
+                                  role="progressbar"
+                                  aria-valuenow={Math.round(pct)}
+                                  aria-valuemin={0}
+                                  aria-valuemax={100}
+                                  className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                                >
+                                  <div
+                                    className="h-full rounded-full bg-primary transition-all"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                                <span>Target: {formatKpiValue(kpi.target_value, kpi.satuan)}</span>
+                                <span>
+                                  Capaian:{" "}
+                                  {kpi.achievement_pct !== null
+                                    ? `${kpi.achievement_pct.toFixed(1)}%`
+                                    : "-"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <span className="text-[11px] text-muted-foreground">
+                                  {kpi.target_source === "mis_fallback"
+                                    ? "Target mengikuti MIS"
+                                    : kpi.target_source === "eis"
+                                      ? "Target khusus EIS"
+                                      : "Belum ada target"}
+                                </span>
+                                {canManageKpi && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => handleSelectForEdit(kpi)}
+                                  >
+                                    <TargetIcon data-icon="inline-start" />
+                                    Atur Target
+                                  </Button>
+                                )}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        )
+                      })}
                     </div>
                   )}
                 </section>
@@ -251,100 +343,113 @@ export default function EisScorecardPage() {
 
           {canManageKpi && (
             <aside className="grid content-start gap-4" aria-label="Formulir target KPI strategis">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Tetapkan Target KPI Strategis</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  Menyimpan atau memperbarui target pada periode {dateFrom} sampai {dateTo}.
-                </p>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={(e) => void handleSaveTarget(e)} className="grid gap-3.5 text-sm">
-                  <div>
-                    <label htmlFor="target-kpi-select" className="mb-1 block text-xs font-medium">
-                      Pilih KPI
-                    </label>
-                    <select
-                      id="target-kpi-select"
-                      className="h-10 w-full rounded-md border bg-background px-2.5 text-xs"
-                      value={selectedKpiId}
-                      onChange={(e) => setSelectedKpiId(e.target.value)}
-                    >
-                      {(data?.items ?? []).map((item) => (
-                        <option key={item.kpi_id} value={item.kpi_id}>
-                          [{formatPerspectiveLabel(item.perspektif)}] {item.nama_kpi} ({item.satuan})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Tetapkan Target KPI Strategis</CardTitle>
+                  <CardDescription>
+                    Periode berlaku: {dateFrom} s.d. {dateTo}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={(e) => void handleSaveTarget(e)} className="grid gap-4">
+                    <FieldGroup>
+                      <Field>
+                        <FieldLabel>Pilih KPI</FieldLabel>
+                        <Select value={selectedKpiId} onValueChange={(v) => v && setSelectedKpiId(v)}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue>
+                              {selectedKpi
+                                ? `${selectedKpi.nama_kpi} (${formatPerspectiveLabel(selectedKpi.perspektif)})`
+                                : "Pilih KPI strategis"}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              {(data?.items ?? []).map((item) => (
+                                <SelectItem key={item.kpi_id} value={item.kpi_id}>
+                                  [{formatPerspectiveLabel(item.perspektif)}] {item.nama_kpi} ({item.satuan})
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
 
-                  <div>
-                    <label htmlFor="target-periode-tipe" className="mb-1 block text-xs font-medium">
-                      Tipe Periode
-                    </label>
-                    <select
-                      id="target-periode-tipe"
-                      className="h-10 w-full rounded-md border bg-background px-2.5 text-xs"
-                      value={periodeTipe}
-                      onChange={(e) => setPeriodeTipe(e.target.value as "monthly" | "quarterly" | "yearly")}
-                    >
-                      <option value="monthly">Bulanan (Monthly)</option>
-                      <option value="quarterly">Kuartalan (Quarterly)</option>
-                      <option value="yearly">Tahunan (Yearly)</option>
-                    </select>
-                  </div>
+                      <Field>
+                        <FieldLabel>Tipe Periode</FieldLabel>
+                        <Select
+                          value={periodeTipe}
+                          onValueChange={(v) =>
+                            v && setPeriodeTipe(v as "monthly" | "quarterly" | "yearly")
+                          }
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue>{PERIOD_LABELS[periodeTipe]}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="monthly">Bulanan (Monthly)</SelectItem>
+                              <SelectItem value="quarterly">Kuartalan (Quarterly)</SelectItem>
+                              <SelectItem value="yearly">Tahunan (Yearly)</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
 
-                  <div>
-                    <label htmlFor="target-nilai" className="mb-1 block text-xs font-medium">
-                      Nilai Target
-                    </label>
-                    <Input
-                      id="target-nilai"
-                      type="number"
-                      step="any"
-                      placeholder="Contoh: 50000000"
-                      value={targetVal}
-                      onChange={(e) => setTargetVal(e.target.value)}
-                      required
-                    />
-                  </div>
+                      <Field>
+                        <FieldLabel htmlFor="target-nilai">Nilai Target</FieldLabel>
+                        <Input
+                          id="target-nilai"
+                          type="number"
+                          step="any"
+                          placeholder="Contoh: 50000000"
+                          value={targetVal}
+                          onChange={(e) => setTargetVal(e.target.value)}
+                          required
+                        />
+                        {selectedKpi && (
+                          <FieldDescription>
+                            {selectedKpi.arah_baik === "lower"
+                              ? "Makin rendah makin baik: batas peringatan & kritis harus >= target."
+                              : "Makin tinggi makin baik: batas peringatan & kritis harus <= target."}
+                          </FieldDescription>
+                        )}
+                      </Field>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label htmlFor="target-warning" className="mb-1 block text-xs font-medium">
-                        Batas Peringatan (Yellow)
-                      </label>
-                      <Input
-                        id="target-warning"
-                        type="number"
-                        step="any"
-                        placeholder="Opsional"
-                        value={warningVal}
-                        onChange={(e) => setWarningVal(e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="target-critical" className="mb-1 block text-xs font-medium">
-                        Batas Kritis (Red)
-                      </label>
-                      <Input
-                        id="target-critical"
-                        type="number"
-                        step="any"
-                        placeholder="Opsional"
-                        value={criticalVal}
-                        onChange={(e) => setCriticalVal(e.target.value)}
-                      />
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <Field>
+                          <FieldLabel htmlFor="target-warning">Batas Peringatan</FieldLabel>
+                          <Input
+                            id="target-warning"
+                            type="number"
+                            step="any"
+                            placeholder="Opsional"
+                            value={warningVal}
+                            onChange={(e) => setWarningVal(e.target.value)}
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="target-critical">Batas Kritis</FieldLabel>
+                          <Input
+                            id="target-critical"
+                            type="number"
+                            step="any"
+                            placeholder="Opsional"
+                            value={criticalVal}
+                            onChange={(e) => setCriticalVal(e.target.value)}
+                          />
+                        </Field>
+                      </div>
+                    </FieldGroup>
 
-                  <Button type="submit" disabled={saving} className="min-h-10 w-full">
-                    {saving ? "Menyimpan..." : "Simpan Target KPI"}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          </aside>
+                    <Button type="submit" disabled={saving} className="w-full">
+                      <SaveIcon data-icon="inline-start" />
+                      {saving ? "Menyimpan..." : "Simpan Target KPI"}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </aside>
           )}
         </div>
       )}

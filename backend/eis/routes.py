@@ -93,7 +93,8 @@ async def read_eis_scorecard(
 ):
     from datetime import datetime, timedelta, timezone
 
-    end = date_to or datetime.now(timezone.utc).date()
+    wib = timezone(timedelta(hours=7))
+    end = date_to or datetime.now(wib).date()
     start = date_from or (end - timedelta(days=29))
     return await _call(
         compute_and_save_scorecard,

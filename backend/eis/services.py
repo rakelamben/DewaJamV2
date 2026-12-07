@@ -7,6 +7,7 @@ import httpx
 from fastapi import HTTPException
 
 from auth import InternalUser
+from mis_sync import sync_mis_summaries
 from oas import record_activity
 
 from .analytics import (
@@ -48,12 +49,23 @@ METRIC_LABELS = {
 }
 
 
+WIB = timezone(timedelta(hours=7))
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _today_wib() -> date:
+    return datetime.now(WIB).date()
+
+
+def _personnel_id(user: InternalUser) -> str | None:
+    return user.entity_id if user.entity_type == "personnel" else None
+
+
 def _resolve_dates(date_from: date | None, date_to: date | None) -> tuple[date, date]:
-    end = date_to or datetime.now(timezone.utc).date()
+    end = date_to or _today_wib()
     start = date_from or (end - timedelta(days=29))
     if start > end:
         raise HTTPException(status_code=422, detail="Tanggal mulai tidak boleh melebihi tanggal akhir.")
@@ -102,7 +114,9 @@ async def trigger_etl_sync(
     client: httpx.AsyncClient, user: InternalUser, payload: EtlSyncBody
 ) -> dict[str, Any]:
     start, end = _resolve_dates(payload.date_from, payload.date_to)
-    snap_date = payload.snapshot_date or datetime.now(timezone.utc).date()
+    snap_date = payload.snapshot_date or _today_wib()
+
+    await sync_mis_summaries(date_from=start, date_to=end)
 
     etl_result = await run_eis_etl(
         client,
@@ -195,7 +209,7 @@ async def get_overview(
         schema=OLTP_SCHEMA,
         params={
             "select": "fulfillment_id,method,status,store_id,shipping_fee,created_at",
-            "and": f"(created_at.gte.{start.isoformat()}T00:00:00Z,created_at.lte.{end.isoformat()}T23:59:59Z)",
+            "and": f"(created_at.gte.{start.isoformat()}T00:00:00+07:00,created_at.lte.{end.isoformat()}T23:59:59+07:00)",
             "limit": "10000",
         },
     )
@@ -207,7 +221,12 @@ async def get_overview(
         "GET",
         "workflow_requests",
         schema=OLTP_SCHEMA,
-        params={"current_status": "eq.pending", "select": "request_id", "limit": "1000"},
+        params={
+            "current_status": "eq.pending",
+            "tipe_request": "neq.branch_replenishment",
+            "select": "request_id",
+            "limit": "1000",
+        },
     )
 
     store_names = {str(s["store_id"]): str(s.get("name") or "Cabang") for s in stores}
@@ -239,6 +258,17 @@ async def get_overview(
         c["revenue"] += to_float(row.get("total_revenue"))
         c["profit"] += to_float(row.get("gross_profit"))
         c["transactions"] += to_int(row.get("transaction_count"))
+
+    if (end - start).days <= 90 and daily_map:
+        cursor = start
+        while cursor <= end:
+            daily_map.setdefault(
+                cursor.isoformat(),
+                {"date": cursor.isoformat(), "revenue": 0.0, "profit": 0.0, "transactions": 0},
+            )
+            cursor += timedelta(days=1)
+
+    sorted_daily = [daily_map[k] for k in sorted(daily_map.keys())]
 
     inventory_value = sum(to_float(r.get("inventory_value")) for r in inv_rows)
     low_stock_count = sum(1 for r in inv_rows if r.get("stock_status") == "low")
@@ -282,7 +312,7 @@ async def get_overview(
             "fulfillment_total": ful_total,
             "fulfillment_completion_rate": round((ful_completed / ful_total * 100.0) if ful_total > 0 else 0.0, 2),
         },
-        "daily_trend": list(daily_map.values()),
+        "daily_trend": sorted_daily,
         "channels": list(channel_map.values()),
         "fulfillment_mix": [{"method": k, "count": v} for k, v in ful_by_method.items()],
         "store_performance": [{"store": k, "orders": v} for k, v in sorted(ful_by_store.items(), key=lambda x: -x[1])],
@@ -369,7 +399,7 @@ async def compute_and_save_scorecard(
         schema=OLTP_SCHEMA,
         params={
             "select": "status",
-            "and": f"(created_at.gte.{start.isoformat()}T00:00:00Z,created_at.lte.{end.isoformat()}T23:59:59Z)",
+            "and": f"(created_at.gte.{start.isoformat()}T00:00:00+07:00,created_at.lte.{end.isoformat()}T23:59:59+07:00)",
             "limit": "10000",
         },
     )
@@ -380,7 +410,7 @@ async def compute_and_save_scorecard(
         schema=OLTP_SCHEMA,
         params={
             "select": "customer_id,status",
-            "and": f"(tanggal_transaksi.gte.{start.isoformat()}T00:00:00Z,tanggal_transaksi.lte.{end.isoformat()}T23:59:59Z)",
+            "and": f"(tanggal_transaksi.gte.{start.isoformat()}T00:00:00+07:00,tanggal_transaksi.lte.{end.isoformat()}T23:59:59+07:00)",
             "limit": "10000",
         },
     )
@@ -529,6 +559,42 @@ async def upsert_kpi_target(
 ) -> dict[str, Any]:
     if payload.periode_selesai < payload.periode_mulai:
         raise HTTPException(status_code=422, detail="Periode selesai tidak boleh sebelum periode mulai.")
+
+    defs = await request(
+        client,
+        "GET",
+        "kpi_definitions",
+        schema=EIS_SCHEMA,
+        params={"kpi_id": f"eq.{payload.kpi_id}", "select": "kpi_id,arah_baik"},
+    )
+    direction = str(defs[0].get("arah_baik") or "higher") if defs else "higher"
+    if direction == "lower":
+        if payload.nilai_peringatan is not None and payload.nilai_peringatan < payload.nilai_target:
+            raise HTTPException(
+                status_code=422,
+                detail="Untuk KPI arah makin rendah lebih baik, batas peringatan harus >= nilai target.",
+            )
+        if payload.nilai_kritis is not None and payload.nilai_kritis < (
+            payload.nilai_peringatan if payload.nilai_peringatan is not None else payload.nilai_target
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Untuk KPI arah makin rendah lebih baik, batas kritis harus >= batas peringatan/target.",
+            )
+    else:
+        if payload.nilai_peringatan is not None and payload.nilai_peringatan > payload.nilai_target:
+            raise HTTPException(
+                status_code=422,
+                detail="Untuk KPI arah makin tinggi lebih baik, batas peringatan harus <= nilai target.",
+            )
+        if payload.nilai_kritis is not None and payload.nilai_kritis > (
+            payload.nilai_peringatan if payload.nilai_peringatan is not None else payload.nilai_target
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Untuk KPI arah makin tinggi lebih baik, batas kritis harus <= batas peringatan/target.",
+            )
+
     body = {
         "kpi_id": payload.kpi_id,
         "periode_tipe": payload.periode_tipe,
@@ -539,7 +605,7 @@ async def upsert_kpi_target(
         "nilai_target": payload.nilai_target,
         "nilai_peringatan": payload.nilai_peringatan,
         "nilai_kritis": payload.nilai_kritis,
-        "created_by": user.entity_id,
+        "created_by": _personnel_id(user),
         "updated_at": _now_iso(),
     }
     rows = await request(
@@ -720,7 +786,15 @@ async def scan_exceptions(
         params={"and": f"(fact_date.gte.{start.isoformat()},fact_date.lte.{end.isoformat()})", "limit": "10000"},
     )
     pending_wf = await request(
-        client, "GET", "workflow_requests", schema=OLTP_SCHEMA, params={"current_status": "eq.pending", "select": "*"}
+        client,
+        "GET",
+        "workflow_requests",
+        schema=OLTP_SCHEMA,
+        params={
+            "current_status": "eq.pending",
+            "tipe_request": "neq.branch_replenishment",
+            "select": "*",
+        },
     )
     purchases = await request(
         client,
@@ -789,10 +863,10 @@ async def update_exception_status(
     changes: dict[str, Any] = {"status": payload.status}
     now_ts = _now_iso()
     if payload.status == "acknowledged":
-        changes["acknowledged_by"] = user.entity_id
+        changes["acknowledged_by"] = _personnel_id(user)
         changes["acknowledged_at"] = now_ts
     elif payload.status in {"resolved", "dismissed"}:
-        changes["resolved_by"] = user.entity_id
+        changes["resolved_by"] = _personnel_id(user)
         changes["resolved_at"] = now_ts
 
     updated = await request(
@@ -887,7 +961,7 @@ async def generate_forecasts(
             "lower_bound": p["lower_bound"],
             "upper_bound": p["upper_bound"],
             "generated_at": now_ts,
-            "generated_by": user.entity_id,
+            "generated_by": _personnel_id(user),
         }
         for p in preds
     ]
@@ -962,7 +1036,7 @@ async def create_what_if_scenario(
         "projected_revenue": sim["projected_revenue"],
         "projected_cost": sim["projected_cost"],
         "projected_profit": sim["projected_profit"],
-        "created_by": user.entity_id,
+        "created_by": _personnel_id(user),
         "created_at": now_ts,
         "updated_at": now_ts,
     }
@@ -1027,7 +1101,7 @@ async def create_decision(
     body = {
         "decision_id": decision_id,
         "judul": payload.judul.strip(),
-        "tanggal_keputusan": (payload.tanggal_keputusan or datetime.now(timezone.utc).date()).isoformat(),
+        "tanggal_keputusan": (payload.tanggal_keputusan or _today_wib()).isoformat(),
         "keputusan": payload.keputusan.strip(),
         "alasan": payload.alasan,
         "sumber_temuan": payload.sumber_temuan,
@@ -1037,8 +1111,8 @@ async def create_decision(
         "status": "open",
         "tindak_lanjut": payload.tindak_lanjut,
         "due_date": payload.due_date.isoformat() if payload.due_date else None,
-        "created_by": user.entity_id,
-        "assigned_to": payload.assigned_to or user.entity_id,
+        "created_by": _personnel_id(user),
+        "assigned_to": payload.assigned_to or _personnel_id(user),
         "created_at": now_ts,
         "updated_at": now_ts,
     }
@@ -1144,7 +1218,7 @@ async def create_briefing(
         "risks": risks,
         "recommendations": recommendations,
         "status": "draft",
-        "created_by": user.entity_id,
+        "created_by": _personnel_id(user),
         "created_at": _now_iso(),
     }
     created = await request(

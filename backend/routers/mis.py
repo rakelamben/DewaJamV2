@@ -6,16 +6,21 @@ from fastapi.responses import StreamingResponse
 
 from core.auth import InternalUser, require_capability
 from mis import get_dashboard
+from mis_sync import sync_mis_summaries
 from mis_kpi import (
+    KpiPeriodBatchInput,
     KpiTargetCreate,
     KpiTargetUpdate,
     create_target,
+    delete_period_targets,
     get_performance,
     list_kpis,
     list_targets,
     update_target,
+    upsert_period_targets,
 )
 from mis_reports import inventory_report, profitability_report, sales_report, to_csv
+from mis_ops_kms import get_operations_kms_report, operations_kms_to_csv
 
 router = APIRouter(prefix="/api/mis", tags=["MIS"])
 
@@ -40,7 +45,7 @@ async def _report_data(
         if report == "sales":
             return await sales_report(client, start, end, channel)
         if report == "profitability":
-            return await profitability_report(client, start, end, product_id)
+            return await profitability_report(client, start, end, product_id, category)
         return await inventory_report(client, start, end, stock_status, category)
 
 
@@ -54,6 +59,15 @@ async def read_mis_dashboard(
     return await get_dashboard(
         current_user, date_from=date_from, date_to=date_to, channel=channel
     )
+
+
+@router.post("/sync")
+async def sync_mis_endpoint(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    _: InternalUser = Depends(require_capability("mis.dashboard.view")),
+):
+    return await sync_mis_summaries(date_from=date_from, date_to=date_to)
 
 
 @router.get("/kpis")
@@ -108,6 +122,28 @@ async def edit_kpi_target(
         return await update_target(client, target_id, payload)
 
 
+@router.post("/kpis/targets/batch")
+async def upsert_kpi_period_targets(
+    payload: KpiPeriodBatchInput,
+    current_user: InternalUser = Depends(require_capability("mis.kpi.manage")),
+):
+    async with httpx.AsyncClient(timeout=20) as client:
+        return await upsert_period_targets(client, payload, current_user)
+
+
+@router.delete("/kpis/targets/period")
+async def remove_kpi_period_targets(
+    periode_mulai: date,
+    periode_selesai: date,
+    periode_tipe: str | None = None,
+    _: InternalUser = Depends(require_capability("mis.kpi.manage")),
+):
+    async with httpx.AsyncClient(timeout=20) as client:
+        return await delete_period_targets(
+            client, periode_mulai, periode_selesai, periode_tipe
+        )
+
+
 @router.get("/kpis/performance")
 async def read_kpi_performance(
     date_from: date | None = None,
@@ -135,9 +171,12 @@ async def read_profitability_report(
     date_from: date | None = None,
     date_to: date | None = None,
     product_id: str | None = None,
+    category: str | None = None,
     _: InternalUser = Depends(require_capability("mis.profitability.view")),
 ):
-    return await _report_data("profitability", date_from, date_to, product_id=product_id)
+    return await _report_data(
+        "profitability", date_from, date_to, product_id=product_id, category=category
+    )
 
 
 @router.get("/reports/inventory")
@@ -176,5 +215,36 @@ async def export_mis_report(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{report_type}-report-{start}-{end}.csv"'
+        },
+    )
+
+
+@router.get("/reports/operations-kms")
+async def read_operations_kms_report(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    _: InternalUser = Depends(require_capability("mis.dashboard.view")),
+):
+    start, end = _period(date_from, date_to)
+    async with httpx.AsyncClient(timeout=30) as client:
+        return await get_operations_kms_report(client, start, end)
+
+
+@router.get("/reports/operations-kms/export")
+async def export_operations_kms_report(
+    section: str = Query("oas", pattern="^(oas|kms)$"),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    _: InternalUser = Depends(require_capability("mis.report.export")),
+):
+    start, end = _period(date_from, date_to)
+    async with httpx.AsyncClient(timeout=30) as client:
+        data = await get_operations_kms_report(client, start, end)
+    stream = operations_kms_to_csv(data, section)
+    return StreamingResponse(
+        iter([stream.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="mis-{section}-report-{start}-{end}.csv"'
         },
     )

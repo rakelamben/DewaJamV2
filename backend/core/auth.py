@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import logging
 from typing import Any, Callable
 
@@ -117,6 +118,19 @@ async def get_current_internal_user(
                 )
 
             auth_user = auth_response.json()
+            banned_raw = auth_user.get("banned_until")
+            if banned_raw:
+                try:
+                    banned_dt = datetime.fromisoformat(str(banned_raw).replace("Z", "+00:00"))
+                    if banned_dt.tzinfo is None:
+                        banned_dt = banned_dt.replace(tzinfo=timezone.utc)
+                    if banned_dt > datetime.now(timezone.utc):
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Akun internal telah dinonaktifkan oleh Administrator.",
+                        )
+                except ValueError:
+                    pass
             auth_user_id = auth_user.get("id")
             if not auth_user_id:
                 raise HTTPException(

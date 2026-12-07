@@ -68,11 +68,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
 import {
   formatPriorityLabel,
   formatRoleLabel,
   formatStatusLabel,
   formatTitleCase,
+  getPriorityBadgeClass,
+  getStatusBadgeClass,
 } from "../../../lib/formatters"
 import { useAuth } from "../../auth/AuthContext"
 import {
@@ -486,19 +489,32 @@ export default function CorrespondencePage() {
                       <span className="font-mono text-xs text-muted-foreground">
                         {item.nomor_agenda}
                       </span>
-                      <Badge variant="outline">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "font-medium",
+                          item.tipe === "masuk"
+                            ? "border-sky-500/35 bg-sky-500/15 text-sky-800 dark:text-sky-300"
+                            : "border-violet-500/35 bg-violet-500/15 text-violet-800 dark:text-violet-300"
+                        )}
+                      >
                         Surat {formatTitleCase(item.tipe)}
                       </Badge>
                       {item.sifat_surat && item.sifat_surat !== "biasa" && (
-                        <Badge variant="secondary">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "font-medium",
+                            getPriorityBadgeClass(item.sifat_surat)
+                          )}
+                        >
                           {formatTitleCase(item.sifat_surat)}
                         </Badge>
                       )}
                     </div>
                     <Badge
-                      variant={
-                        item.status === "diarsipkan" ? "outline" : "secondary"
-                      }
+                      variant="outline"
+                      className={cn("font-medium", getStatusBadgeClass(item.status))}
                     >
                       {formatStatusLabel(item.status)}
                     </Badge>
@@ -643,7 +659,13 @@ export default function CorrespondencePage() {
                 {selected?.nomor_agenda ?? "Detail Surat"}
               </SheetTitle>
               {selected && (
-                <Badge variant="secondary">
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "font-medium",
+                    getStatusBadgeClass(selected.status)
+                  )}
+                >
                   {formatStatusLabel(selected.status)}
                 </Badge>
               )}
@@ -727,16 +749,22 @@ export default function CorrespondencePage() {
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {disp.priority && disp.priority !== "normal" && (
-                                  <Badge variant="destructive">
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      "font-medium",
+                                      getPriorityBadgeClass(disp.priority)
+                                    )}
+                                  >
                                     {formatPriorityLabel(disp.priority)}
                                   </Badge>
                                 )}
                                 <Badge
-                                  variant={
-                                    disp.status === "selesai"
-                                      ? "secondary"
-                                      : "outline"
-                                  }
+                                  variant="outline"
+                                  className={cn(
+                                    "font-medium",
+                                    getStatusBadgeClass(disp.status)
+                                  )}
                                 >
                                   {DISPOSITION_STATUS_LABELS[disp.status] ??
                                     disp.status}

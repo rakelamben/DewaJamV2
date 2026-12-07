@@ -370,7 +370,7 @@ def build_exception_candidates(
                         "severity": severity,
                         "title": f"Stok {'Habis' if qty <= 0 else 'Rendah'}: {inv.get('product_name')}",
                         "description": f"Stok tersisa {qty} unit (batas reorder point: {rop} unit).",
-                        "reference_table": "toko_jam.products",
+                        "reference_table": "tps_toko_jam.products",
                         "reference_id": pid,
                         "dedupe_key": f"LOW_STOCK:{pid}:{as_of_date.isoformat()}",
                         "context": {
@@ -404,7 +404,7 @@ def build_exception_candidates(
                         "severity": str(rule.get("severity_default") or "critical"),
                         "title": f"Margin Negatif: {agg['name']}",
                         "description": f"Akumulasi profit produk bernilai negatif (Rp {agg['profit']:,.0f}).",
-                        "reference_table": "toko_jam.products",
+                        "reference_table": "tps_toko_jam.products",
                         "reference_id": pid,
                         "dedupe_key": f"NEGATIVE_MARGIN:{pid}:{as_of_date.isoformat()[:7]}",
                         "context": agg,
@@ -440,6 +440,8 @@ def build_exception_candidates(
         for wf in pending_workflows:
             if str(wf.get("current_status") or "").lower() != "pending":
                 continue
+            if str(wf.get("tipe_request") or "").lower() == "branch_replenishment":
+                continue
             created_str = str(wf.get("created_at") or "")[:10]
             try:
                 created_dt = date.fromisoformat(created_str)
@@ -454,7 +456,7 @@ def build_exception_candidates(
                         "severity": "critical" if age_days >= max_days * 2 else str(rule.get("severity_default") or "warning"),
                         "title": f"Workflow Tertunda {age_days} Hari: {wf.get('title') or wf.get('tipe_request')}",
                         "description": f"Pengajuan persetujuan belum diproses sejak {created_str}.",
-                        "reference_table": "toko_jam.workflow_requests",
+                        "reference_table": "oas_toko_jam.workflow_requests",
                         "reference_id": rid,
                         "dedupe_key": f"PENDING_WORKFLOW:{rid}",
                         "context": {"age_days": age_days, "tipe_request": wf.get("tipe_request")},
@@ -484,7 +486,7 @@ def build_exception_candidates(
                         "severity": "critical" if late_days >= 7 else str(rule.get("severity_default") or "warning"),
                         "title": f"PO Supplier Terlambat {late_days} Hari: {po.get('no_po')}",
                         "description": f"Estimasi penerimaan {est_str} telah terlewati dengan status '{status}'.",
-                        "reference_table": "toko_jam.supplier_purchases",
+                        "reference_table": "tps_toko_jam.supplier_purchases",
                         "reference_id": pid,
                         "dedupe_key": f"LATE_SUPPLIER_PO:{pid}",
                         "context": {"no_po": po.get("no_po"), "late_days": late_days, "status": status},

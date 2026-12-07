@@ -1,13 +1,37 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link } from "react-router"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { AlertTriangleIcon, ArrowRightIcon, RefreshCwIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { useAuth } from "../../../auth/AuthContext"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
+import {
+  formatStatusLabel,
+  getRfmSegmentBadgeClass,
+  getStatusBadgeClass,
+} from "../../../../lib/formatters"
 import { getEisAnalytics } from "../../../../lib/eis-api"
 import type { EisAnalyticsResponse } from "../../../../lib/eis-types"
-import { toast } from "sonner"
+import { useAuth } from "../../../auth/AuthContext"
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10)
 const money = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`
@@ -59,77 +83,79 @@ export default function EisAnalyticsPage() {
   return (
     <main className="grid gap-6 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            EIS / Multi-Level Drill-Down & Segmentasi
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Analitik Profitabilitas, Persediaan, Supplier & RFM
+        <div className="max-w-2xl space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Analitik Profitabilitas, Persediaan, Supplier &amp; RFM
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Telusuri kinerja dari tingkat kategori dan brand hingga SKU individual, aset persediaan,
-            performa supplier, dan segmentasi pelanggan RFM.
+          <p className="text-sm text-muted-foreground">
+            Telusuri kinerja dari tingkat kategori dan brand hingga SKU individual, nilai aset
+            persediaan, performa supplier, dan segmentasi pelanggan RFM.
           </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <label htmlFor="an-from" className="mb-1 block text-xs text-muted-foreground">
+          <div className="grid gap-1">
+            <label htmlFor="an-from" className="text-xs text-muted-foreground">
               Mulai
             </label>
-            <Input id="an-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-10" />
+            <Input
+              id="an-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="h-9"
+            />
           </div>
-          <div>
-            <label htmlFor="an-to" className="mb-1 block text-xs text-muted-foreground">
+          <div className="grid gap-1">
+            <label htmlFor="an-to" className="text-xs text-muted-foreground">
               Sampai
             </label>
-            <Input id="an-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10" />
+            <Input
+              id="an-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="h-9"
+            />
           </div>
-          <Button type="button" variant="outline" onClick={() => void load()} disabled={loading} className="min-h-10">
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>
+            <RefreshCwIcon data-icon="inline-start" className={loading ? "animate-spin" : ""} />
             Terapkan
           </Button>
         </div>
       </header>
 
-      <div role="tablist" aria-label="Kategori analitik EIS" className="flex flex-wrap gap-2 border-b pb-3">
-        {(
-          [
-            ["profitability", "Drill-Down Profitabilitas"],
-            ["inventory", "Nilai & Kesehatan Persediaan"],
-            ["suppliers", "Performa Supplier"],
-            ["rfm", "Segmentasi Pelanggan (RFM)"],
-          ] as Array<[TabKey, string]>
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            variant={tab === key ? "default" : "outline"}
-            onClick={() => setTab(key)}
-            className="min-h-10"
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <ToggleGroup
+        value={[tab]}
+        onValueChange={(vals) => {
+          const picked = vals[0] as TabKey | undefined
+          if (picked) setTab(picked)
+        }}
+      >
+        <ToggleGroupItem value="profitability">Drill-Down Profitabilitas</ToggleGroupItem>
+        <ToggleGroupItem value="inventory">Nilai &amp; Kesehatan Persediaan</ToggleGroupItem>
+        <ToggleGroupItem value="suppliers">Performa Supplier</ToggleGroupItem>
+        <ToggleGroupItem value="rfm">Segmentasi Pelanggan (RFM)</ToggleGroupItem>
+      </ToggleGroup>
 
       {loading && !data ? (
         <Card>
-          <CardContent className="h-64 animate-pulse bg-muted/40" />
-        </Card>
-      ) : error ? (
-        <Card className="border-destructive/40 bg-destructive/5">
-          <CardHeader>
-            <CardTitle className="text-base text-destructive">Analitik Gagal Dimuat</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between gap-4 text-sm">
-            <p className="text-muted-foreground">{error}</p>
-            <Button type="button" variant="outline" onClick={() => void load()}>
-              Coba Lagi
-            </Button>
+          <CardContent className="grid gap-3 pt-6">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-44 w-full" />
           </CardContent>
         </Card>
+      ) : error ? (
+        <Alert variant="destructive">
+          <AlertTriangleIcon />
+          <AlertTitle>Analitik Gagal Dimuat</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
+            <span>{error}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void load()}>
+              Coba Lagi
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : tab === "profitability" ? (
         <section className="grid gap-6">
           {(category || brand) && (
@@ -154,26 +180,29 @@ export default function EisAnalyticsPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Ringkasan per Kategori (Klik untuk Drill-Down)</CardTitle>
+                <CardTitle className="text-base">Ringkasan per Kategori</CardTitle>
+                <CardDescription>Klik nama kategori untuk menyaring detail SKU.</CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
                 {(data?.by_category ?? []).length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">Belum ada data penjualan produk.</p>
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    Belum ada data penjualan produk pada periode ini.
+                  </p>
                 ) : (
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-xs text-muted-foreground">
-                        <th className="p-2">Kategori</th>
-                        <th className="p-2 text-right">Qty</th>
-                        <th className="p-2 text-right">Pendapatan</th>
-                        <th className="p-2 text-right">Profit</th>
-                        <th className="p-2 text-right">Margin</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Kategori</TableHead>
+                        <TableHead className="text-right">Qty</TableHead>
+                        <TableHead className="text-right">Pendapatan</TableHead>
+                        <TableHead className="text-right">Profit</TableHead>
+                        <TableHead className="text-right">Margin</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {data!.by_category.map((row) => (
-                        <tr key={row.category} className="border-b last:border-0">
-                          <td className="p-2">
+                        <TableRow key={row.category}>
+                          <TableCell>
                             <button
                               type="button"
                               onClick={() => setCategory(row.category)}
@@ -181,40 +210,43 @@ export default function EisAnalyticsPage() {
                             >
                               {row.category}
                             </button>
-                          </td>
-                          <td className="p-2 text-right font-mono">{row.quantity_sold}</td>
-                          <td className="p-2 text-right font-mono">{money(row.revenue)}</td>
-                          <td className="p-2 text-right font-mono">{money(row.profit)}</td>
-                          <td className="p-2 text-right font-mono">{row.margin_pct.toFixed(1)}%</td>
-                        </tr>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{row.quantity_sold}</TableCell>
+                          <TableCell className="text-right tabular-nums">{money(row.revenue)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{money(row.profit)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{row.margin_pct.toFixed(1)}%</TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Ringkasan per Brand (Klik untuk Drill-Down)</CardTitle>
+                <CardTitle className="text-base">Ringkasan per Brand</CardTitle>
+                <CardDescription>Klik nama brand untuk menyaring detail SKU.</CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
                 {(data?.by_brand ?? []).length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">Belum ada data brand.</p>
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    Belum ada data brand pada periode ini.
+                  </p>
                 ) : (
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-xs text-muted-foreground">
-                        <th className="p-2">Brand</th>
-                        <th className="p-2 text-right">Qty</th>
-                        <th className="p-2 text-right">Pendapatan</th>
-                        <th className="p-2 text-right">Margin</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Brand</TableHead>
+                        <TableHead className="text-right">Qty</TableHead>
+                        <TableHead className="text-right">Pendapatan</TableHead>
+                        <TableHead className="text-right">Margin</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {data!.by_brand.map((row) => (
-                        <tr key={row.brand} className="border-b last:border-0">
-                          <td className="p-2">
+                        <TableRow key={row.brand}>
+                          <TableCell>
                             <button
                               type="button"
                               onClick={() => setBrand(row.brand)}
@@ -222,14 +254,14 @@ export default function EisAnalyticsPage() {
                             >
                               {row.brand}
                             </button>
-                          </td>
-                          <td className="p-2 text-right font-mono">{row.quantity_sold}</td>
-                          <td className="p-2 text-right font-mono">{money(row.revenue)}</td>
-                          <td className="p-2 text-right font-mono">{row.margin_pct.toFixed(1)}%</td>
-                        </tr>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{row.quantity_sold}</TableCell>
+                          <TableCell className="text-right tabular-nums">{money(row.revenue)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{row.margin_pct.toFixed(1)}%</TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>
@@ -241,117 +273,119 @@ export default function EisAnalyticsPage() {
             </CardHeader>
             <CardContent className="overflow-x-auto">
               {(data?.products ?? []).length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Belum ada detail produk.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Belum ada detail produk pada filter ini.
+                </p>
               ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="p-2">Produk</th>
-                      <th className="p-2">Kategori</th>
-                      <th className="p-2 text-right">Terjual</th>
-                      <th className="p-2 text-right">Pendapatan</th>
-                      <th className="p-2 text-right">HPP</th>
-                      <th className="p-2 text-right">Profit</th>
-                      <th className="p-2 text-right">Margin</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Produk</TableHead>
+                      <TableHead>Kategori</TableHead>
+                      <TableHead className="text-right">Terjual</TableHead>
+                      <TableHead className="text-right">Pendapatan</TableHead>
+                      <TableHead className="text-right">HPP</TableHead>
+                      <TableHead className="text-right">Profit</TableHead>
+                      <TableHead className="text-right">Margin</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {data!.products.map((p) => (
-                      <tr key={p.product_id} className="border-b last:border-0">
-                        <td className="p-2 font-medium">{p.product_name}</td>
-                        <td className="p-2 text-muted-foreground">{p.category}</td>
-                        <td className="p-2 text-right font-mono">{p.quantity_sold}</td>
-                        <td className="p-2 text-right font-mono">{money(p.revenue)}</td>
-                        <td className="p-2 text-right font-mono">{money(p.total_cost)}</td>
-                        <td className={`p-2 text-right font-mono ${p.profit < 0 ? "text-destructive font-semibold" : ""}`}>
+                      <TableRow key={p.product_id}>
+                        <TableCell className="font-medium">{p.product_name}</TableCell>
+                        <TableCell className="text-muted-foreground">{p.category}</TableCell>
+                        <TableCell className="text-right tabular-nums">{p.quantity_sold}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(p.revenue)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(p.total_cost)}</TableCell>
+                        <TableCell
+                          className={cn(
+                            "text-right tabular-nums",
+                            p.profit < 0 && "font-semibold text-destructive"
+                          )}
+                        >
                           {money(p.profit)}
-                        </td>
-                        <td className="p-2 text-right font-mono">{p.margin_pct.toFixed(1)}%</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{p.margin_pct.toFixed(1)}%</TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>
         </section>
       ) : tab === "inventory" ? (
         <Card>
-          <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-base">Snapshot Nilai & Status Persediaan</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Tanggal snapshot: {data?.inventory.snapshot_date ?? "-"} | Total Nilai:{" "}
+              <CardTitle className="text-base">Snapshot Nilai &amp; Status Persediaan</CardTitle>
+              <CardDescription className="tabular-nums">
+                Tanggal snapshot: {data?.inventory.snapshot_date ?? "-"} · Total Nilai:{" "}
                 {money(data?.inventory.total_value ?? 0)} ({data?.inventory.total_units ?? 0} unit)
-              </p>
+              </CardDescription>
             </div>
-            <Link to="/internal/dss/RESTOCK">
-              <Button type="button" size="sm" variant="outline">
-                Buka DSS Restock
-              </Button>
-            </Link>
+            <Button size="sm" variant="outline" render={<Link to="/internal/dss/RESTOCK" />}>
+              Buka DSS Restock
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {(data?.inventory.items ?? []).length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                Belum ada snapshot persediaan. Jalankan Sinkronisasi ETL EIS di Executive Overview.
+                Belum ada snapshot persediaan. Jalankan Sinkronisasi Data EIS di Executive Overview.
               </p>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="p-2">Produk</th>
-                    <th className="p-2">Kategori</th>
-                    <th className="p-2 text-right">Stok</th>
-                    <th className="p-2 text-right">ROP</th>
-                    <th className="p-2 text-right">HPP/Unit</th>
-                    <th className="p-2 text-right">Nilai Aset</th>
-                    <th className="p-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Produk</TableHead>
+                    <TableHead>Kategori</TableHead>
+                    <TableHead className="text-right">Stok</TableHead>
+                    <TableHead className="text-right">ROP</TableHead>
+                    <TableHead className="text-right">HPP/Unit</TableHead>
+                    <TableHead className="text-right">Nilai Aset</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data!.inventory.items.map((item) => (
-                    <tr key={item.product_id} className="border-b last:border-0">
-                      <td className="p-2 font-medium">{item.product_name}</td>
-                      <td className="p-2 text-muted-foreground">{item.category ?? "-"}</td>
-                      <td className="p-2 text-right font-mono">{item.stock_quantity}</td>
-                      <td className="p-2 text-right font-mono">{item.reorder_point}</td>
-                      <td className="p-2 text-right font-mono">{money(item.unit_cost)}</td>
-                      <td className="p-2 text-right font-mono font-semibold">{money(item.inventory_value)}</td>
-                      <td className="p-2">
+                    <TableRow key={item.product_id}>
+                      <TableCell className="font-medium">{item.product_name}</TableCell>
+                      <TableCell className="text-muted-foreground">{item.category ?? "-"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{item.stock_quantity}</TableCell>
+                      <TableCell className="text-right tabular-nums">{item.reorder_point}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(item.unit_cost)}</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">
+                        {money(item.inventory_value)}
+                      </TableCell>
+                      <TableCell>
                         <Badge
-                          variant={
-                            item.stock_status === "out"
-                              ? "destructive"
-                              : item.stock_status === "low"
-                                ? "secondary"
-                                : "outline"
-                          }
+                          variant="outline"
+                          className={cn("font-medium", getStatusBadgeClass(item.stock_status))}
                         >
-                          {item.stock_status}
+                          {formatStatusLabel(item.stock_status)}
                         </Badge>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </CardContent>
         </Card>
       ) : tab === "suppliers" ? (
         <Card>
-          <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base">Snapshot Performa Supplier</CardTitle>
-              <p className="text-xs text-muted-foreground">
+              <CardDescription>
                 Tanggal snapshot: {data?.suppliers.snapshot_date ?? "-"}
-              </p>
+              </CardDescription>
             </div>
-            <Link to="/internal/dss/SUPPLIER">
-              <Button type="button" size="sm" variant="outline">
-                Evaluasi di DSS Supplier
-              </Button>
-            </Link>
+            <Button size="sm" variant="outline" render={<Link to="/internal/dss/SUPPLIER" />}>
+              Evaluasi di DSS Supplier
+              <ArrowRightIcon data-icon="inline-end" />
+            </Button>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             {(data?.suppliers.items ?? []).length === 0 ? (
@@ -359,32 +393,32 @@ export default function EisAnalyticsPage() {
                 Belum ada snapshot kinerja supplier.
               </p>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="p-2">Supplier</th>
-                    <th className="p-2 text-right">PO</th>
-                    <th className="p-2 text-right">Dipesan</th>
-                    <th className="p-2 text-right">Diterima</th>
-                    <th className="p-2 text-right">Fill Rate</th>
-                    <th className="p-2 text-right">Defect Rate</th>
-                    <th className="p-2 text-right">On-Time Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Supplier</TableHead>
+                    <TableHead className="text-right">PO</TableHead>
+                    <TableHead className="text-right">Dipesan</TableHead>
+                    <TableHead className="text-right">Diterima</TableHead>
+                    <TableHead className="text-right">Fill Rate</TableHead>
+                    <TableHead className="text-right">Defect Rate</TableHead>
+                    <TableHead className="text-right">On-Time Rate</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data!.suppliers.items.map((sup) => (
-                    <tr key={sup.supplier_id} className="border-b last:border-0">
-                      <td className="p-2 font-medium">{sup.supplier_name}</td>
-                      <td className="p-2 text-right font-mono">{sup.purchase_order_count}</td>
-                      <td className="p-2 text-right font-mono">{sup.quantity_ordered}</td>
-                      <td className="p-2 text-right font-mono">{sup.quantity_received}</td>
-                      <td className="p-2 text-right font-mono">{sup.fill_rate_percent.toFixed(1)}%</td>
-                      <td className="p-2 text-right font-mono">{sup.defect_rate_percent.toFixed(1)}%</td>
-                      <td className="p-2 text-right font-mono">{sup.on_time_rate_percent.toFixed(1)}%</td>
-                    </tr>
+                    <TableRow key={sup.supplier_id}>
+                      <TableCell className="font-medium">{sup.supplier_name}</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.purchase_order_count}</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.quantity_ordered}</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.quantity_received}</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.fill_rate_percent.toFixed(1)}%</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.defect_rate_percent.toFixed(1)}%</TableCell>
+                      <TableCell className="text-right tabular-nums">{sup.on_time_rate_percent.toFixed(1)}%</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </CardContent>
         </Card>
@@ -393,10 +427,17 @@ export default function EisAnalyticsPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {(data?.rfm.segments ?? []).map((seg) => (
               <Card key={seg.segment}>
-                <CardContent className="pt-5">
-                  <p className="font-mono text-xs uppercase text-muted-foreground">{seg.segment}</p>
-                  <p className="mt-1 font-mono text-xl font-bold">{seg.customers} pelanggan</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{money(seg.total_monetary)}</p>
+                <CardHeader className="pb-2">
+                  <Badge
+                    variant="outline"
+                    className={cn("w-fit font-medium", getRfmSegmentBadgeClass(seg.segment))}
+                  >
+                    {seg.segment}
+                  </Badge>
+                  <CardTitle className="text-xl tabular-nums">{seg.customers} pelanggan</CardTitle>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground tabular-nums">
+                  {money(seg.total_monetary)}
                 </CardContent>
               </Card>
             ))}
@@ -414,34 +455,39 @@ export default function EisAnalyticsPage() {
                   Belum ada histori transaksi pelanggan untuk segmentasi RFM.
                 </p>
               ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="p-2">Pelanggan</th>
-                      <th className="p-2">Segmen</th>
-                      <th className="p-2 text-right">Recency (Hari)</th>
-                      <th className="p-2 text-right">Frekuensi</th>
-                      <th className="p-2 text-right">Total Belanja</th>
-                      <th className="p-2 text-right">Skor R-F-M</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pelanggan</TableHead>
+                      <TableHead>Segmen</TableHead>
+                      <TableHead className="text-right">Recency (Hari)</TableHead>
+                      <TableHead className="text-right">Frekuensi</TableHead>
+                      <TableHead className="text-right">Total Belanja</TableHead>
+                      <TableHead className="text-right">Skor R-F-M</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {data!.rfm.top_customers.map((c) => (
-                      <tr key={c.customer_id} className="border-b last:border-0">
-                        <td className="p-2 font-medium">{c.customer_name}</td>
-                        <td className="p-2">
-                          <Badge variant={c.segment === "Champions" ? "default" : "outline"}>{c.segment}</Badge>
-                        </td>
-                        <td className="p-2 text-right font-mono">{c.recency_days}</td>
-                        <td className="p-2 text-right font-mono">{c.frequency_count}</td>
-                        <td className="p-2 text-right font-mono">{money(c.monetary_total)}</td>
-                        <td className="p-2 text-right font-mono">
+                      <TableRow key={c.customer_id}>
+                        <TableCell className="font-medium">{c.customer_name}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={cn("font-medium", getRfmSegmentBadgeClass(c.segment))}
+                          >
+                            {c.segment}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{c.recency_days}</TableCell>
+                        <TableCell className="text-right tabular-nums">{c.frequency_count}</TableCell>
+                        <TableCell className="text-right tabular-nums">{money(c.monetary_total)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
                           {c.r_score}-{c.f_score}-{c.m_score}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>

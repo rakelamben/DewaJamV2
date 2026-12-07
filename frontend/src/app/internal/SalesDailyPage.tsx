@@ -64,6 +64,10 @@ import {
 } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "cn"
+import {
+  getPaymentMethodBadgeClass,
+  getStatusBadgeClass,
+} from "../../../lib/formatters"
 import { useAuth } from "../../auth/AuthContext"
 import {
   cancelPosTransaction,
@@ -514,7 +518,13 @@ export default function SalesDailyPage() {
                           })}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="uppercase">
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "uppercase font-medium",
+                              getPaymentMethodBadgeClass(transaction.payment_method)
+                            )}
+                          >
                             {transaction.payment_method}
                           </Badge>
                         </TableCell>
@@ -526,11 +536,11 @@ export default function SalesDailyPage() {
                         </TableCell>
                         <TableCell>
                           <Badge
-                            variant={
-                              transaction.status === "canceled"
-                                ? "destructive"
-                                : "secondary"
-                            }
+                            variant="outline"
+                            className={cn(
+                              "font-medium",
+                              getStatusBadgeClass(transaction.status)
+                            )}
                           >
                             {transaction.status === "canceled"
                               ? "Batal"
@@ -584,18 +594,24 @@ export default function SalesDailyPage() {
                         </p>
                       </div>
                       <Badge
-                        variant={
-                          transaction.status === "canceled"
-                            ? "destructive"
-                            : "secondary"
-                        }
+                        variant="outline"
+                        className={cn(
+                          "font-medium",
+                          getStatusBadgeClass(transaction.status)
+                        )}
                       >
                         {transaction.status === "canceled" ? "Batal" : "Berhasil"}
                       </Badge>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="uppercase">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "uppercase font-medium",
+                            getPaymentMethodBadgeClass(transaction.payment_method)
+                          )}
+                        >
                           {transaction.payment_method}
                         </Badge>
                         <span className="text-xs text-muted-foreground tabular-nums">
@@ -624,9 +640,11 @@ export default function SalesDailyPage() {
               </SheetTitle>
               {selected && (
                 <Badge
-                  variant={
-                    selected.status === "canceled" ? "destructive" : "secondary"
-                  }
+                  variant="outline"
+                  className={cn(
+                    "font-medium",
+                    getStatusBadgeClass(selected.status)
+                  )}
                 >
                   {selected.status === "canceled" ? "Batal" : "Berhasil"}
                 </Badge>

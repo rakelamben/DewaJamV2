@@ -5,6 +5,7 @@ import {
   BellIcon,
   BookOpenIcon,
   BoxIcon,
+  Building2Icon,
   BrainCircuitIcon,
   ChartNoAxesCombinedIcon,
   ClipboardListIcon,
@@ -14,8 +15,13 @@ import {
   MailIcon,
   MessageSquareIcon,
   NotebookTabsIcon,
+  PackageCheckIcon,
   PackageIcon,
+  PackagePlusIcon,
+  ServerIcon,
+  ShieldCheckIcon,
   StoreIcon,
+  TruckIcon,
   UsersIcon,
   WarehouseIcon,
   WatchIcon,
@@ -51,10 +57,18 @@ function renderNavIcon(iconKey: NavItemConfig["iconKey"]): React.ReactNode {
       return <NotebookTabsIcon />
     case "warehouse":
       return <BoxIcon />
+    case "replenishment":
+      return <TruckIcon />
+    case "purchases":
+      return <PackagePlusIcon />
+    case "fulfillments":
+      return <PackageCheckIcon />
     case "products":
       return <PackageIcon />
     case "stores":
       return <StoreIcon />
+    case "suppliers":
+      return <Building2Icon />
     case "notifications":
       return <BellIcon />
     case "activity":
@@ -74,26 +88,37 @@ function renderNavIcon(iconKey: NavItemConfig["iconKey"]): React.ReactNode {
       return <BookOpenIcon />
     case "dss":
       return <BrainCircuitIcon />
+    case "admin":
+      return <ServerIcon />
+    case "rbac":
+      return <ShieldCheckIcon />
   }
 }
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { profile, can } = useAuth()
 
-  const visibleGroups = React.useMemo(
-    () =>
-      INTERNAL_NAV_GROUPS.map((group) => ({
-        ...group,
-        items: group.items
-          .filter((item) => can(item.requiredCapability))
-          .map((item) => ({
-            title: item.title,
-            path: item.path,
-            icon: renderNavIcon(item.iconKey),
-          })),
-      })).filter((group) => group.items.length > 0),
-    [can]
-  )
+  const visibleGroups = React.useMemo(() => {
+    const groups = INTERNAL_NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => can(item.requiredCapability))
+        .map((item) => ({
+          title: item.title,
+          path: item.path,
+          icon: renderNavIcon(item.iconKey),
+        })),
+    })).filter((group) => group.items.length > 0)
+
+    if (profile?.role === "executive") {
+      groups.sort((a, b) => {
+        if (a.label === "Executive (EIS)") return -1
+        if (b.label === "Executive (EIS)") return 1
+        return 0
+      })
+    }
+    return groups
+  }, [can, profile?.role])
 
   const user = {
     name: profile?.name ?? "User internal",

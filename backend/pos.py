@@ -261,6 +261,8 @@ async def create_transaction(payload: PosTransactionInput, current_user: Interna
             reference_id=transaction_id,
             target_roles=["manager", "admin"],
         )
+        from mis_sync import sync_mis_for_date_best_effort
+        await sync_mis_for_date_best_effort()
         return transaction
 
 
@@ -417,4 +419,7 @@ async def cancel_transaction(
                 "reason": payload.reason,
             },
         )
+        from mis_sync import _wib_date_str, sync_mis_for_date_best_effort
+        tx_wib = _wib_date_str(transaction.get("tanggal_transaksi"))
+        await sync_mis_for_date_best_effort(date.fromisoformat(tx_wib) if tx_wib else None)
         return await get_transaction(transaction_id)

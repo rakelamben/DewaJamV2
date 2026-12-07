@@ -8,16 +8,20 @@ from core.config import SCHEMA_TPS
 from core.db import db_request
 from dss.schemas import SupplierBody
 from masterdata import (
+    ProductCostInput,
     ProductInput,
     StoreInput,
+    SupplierUpdateInput,
     create_master_product,
     create_master_store,
     delete_master_product,
     delete_master_store,
     list_master_products,
     list_master_stores,
+    set_product_cost,
     update_master_product,
     update_master_store,
+    update_master_supplier,
 )
 from oas import record_activity
 from pos import (
@@ -30,6 +34,24 @@ from pos import (
     list_today_transactions,
 )
 from warehouse import StockMovementInput, create_movement, get_movements, get_stock
+from fulfillment import FulfillmentUpdateInput, list_fulfillments, update_fulfillment
+from purchases import (
+    PurchaseCancelInput,
+    PurchaseCreateInput,
+    PurchaseReceiveInput,
+    cancel_purchase,
+    create_purchase,
+    list_purchases,
+    receive_purchase,
+)
+from workflow import (
+    WorkflowCreateInput,
+    WorkflowDecisionInput,
+    create_workflow,
+    decide_workflow,
+    fulfill_workflow,
+    list_branch_replenishments,
+)
 
 router = APIRouter(prefix="/api/tps", tags=["TPS"])
 
@@ -104,6 +126,106 @@ async def add_warehouse_movement(
     return await create_movement(payload, current_user)
 
 
+# --- Branch Replenishment (Suplai Cabang) ---
+@router.get("/replenishments")
+async def read_branch_replenishments(
+    status: str | None = None,
+    current_user: InternalUser = Depends(require_capability("tps.replenishment.view")),
+):
+    return await list_branch_replenishments(current_user, status)
+
+
+@router.post("/replenishments", status_code=201)
+async def add_branch_replenishment(
+    payload: WorkflowCreateInput,
+    current_user: InternalUser = Depends(require_capability("tps.replenishment.create")),
+):
+    normalized = payload.model_copy(update={"tipe_mutasi": "branch_replenishment"})
+    return await create_workflow(normalized, current_user)
+
+
+@router.post("/replenishments/{request_id}/approve")
+async def approve_branch_replenishment(
+    request_id: str,
+    payload: WorkflowDecisionInput,
+    current_user: InternalUser = Depends(require_capability("oas.workflows.approve")),
+):
+    return await decide_workflow(request_id, "approve", payload, current_user)
+
+
+@router.post("/replenishments/{request_id}/reject")
+async def reject_branch_replenishment(
+    request_id: str,
+    payload: WorkflowDecisionInput,
+    current_user: InternalUser = Depends(require_capability("oas.workflows.approve")),
+):
+    return await decide_workflow(request_id, "reject", payload, current_user)
+
+
+@router.post("/replenishments/{request_id}/fulfill")
+async def fulfill_branch_replenishment_route(
+    request_id: str,
+    payload: WorkflowDecisionInput,
+    current_user: InternalUser = Depends(require_capability("tps.replenishment.fulfill")),
+):
+    return await fulfill_workflow(request_id, payload, current_user)
+
+
+# --- Supplier Purchase Orders (PO & Inbound Receiving) ---
+@router.get("/purchases")
+async def read_supplier_purchases(
+    status: str | None = None,
+    supplier_id: str | None = None,
+    _: InternalUser = Depends(require_capability("tps.purchases.view")),
+):
+    return await list_purchases(status, supplier_id)
+
+
+@router.post("/purchases", status_code=201)
+async def add_supplier_purchase(
+    payload: PurchaseCreateInput,
+    current_user: InternalUser = Depends(require_capability("tps.purchases.create")),
+):
+    return await create_purchase(payload, current_user)
+
+
+@router.post("/purchases/{purchase_id}/receive")
+async def receive_supplier_purchase(
+    purchase_id: str,
+    payload: PurchaseReceiveInput,
+    current_user: InternalUser = Depends(require_capability("tps.purchases.receive")),
+):
+    return await receive_purchase(purchase_id, payload, current_user)
+
+
+@router.post("/purchases/{purchase_id}/cancel")
+async def cancel_supplier_purchase(
+    purchase_id: str,
+    payload: PurchaseCancelInput,
+    current_user: InternalUser = Depends(require_capability("tps.purchases.create")),
+):
+    return await cancel_purchase(purchase_id, payload, current_user)
+
+
+# --- Online Order Fulfillment ---
+@router.get("/fulfillments")
+async def read_order_fulfillments(
+    status: str | None = None,
+    method: str | None = None,
+    _: InternalUser = Depends(require_capability("tps.fulfillment.view")),
+):
+    return await list_fulfillments(status, method)
+
+
+@router.patch("/fulfillments/{fulfillment_id}")
+async def patch_order_fulfillment(
+    fulfillment_id: str,
+    payload: FulfillmentUpdateInput,
+    current_user: InternalUser = Depends(require_capability("tps.fulfillment.manage")),
+):
+    return await update_fulfillment(fulfillment_id, payload, current_user)
+
+
 # --- Master Data: Products ---
 @router.get("/products")
 async def read_master_products(
@@ -135,6 +257,15 @@ async def remove_master_product(
     _: InternalUser = Depends(require_capability("tps.products.manage")),
 ):
     return await delete_master_product(product_id)
+
+
+@router.post("/products/{product_id}/cost", status_code=201)
+async def add_product_cost(
+    product_id: str,
+    payload: ProductCostInput,
+    current_user: InternalUser = Depends(require_capability("tps.products.manage")),
+):
+    return await set_product_cost(product_id, payload, current_user)
 
 
 # --- Master Data: Stores ---
@@ -216,3 +347,12 @@ async def create_supplier(
         description="Membuat master supplier.",
     )
     return result
+
+
+@router.patch("/suppliers/{supplier_id}")
+async def edit_supplier(
+    supplier_id: str,
+    payload: SupplierUpdateInput,
+    user: InternalUser = Depends(require_capability("tps.suppliers.manage")),
+):
+    return await update_master_supplier(supplier_id, payload, user)
